@@ -2,7 +2,7 @@
 
 Brings a silent Philips SW100M Spotify adapter back to life on its original firmware, without opening it. Plays your own music and internet radio, on its own or with Lyrion Music Server.
 
-> **Not released yet.** So far this version was only tested with a simulated adapter. An earlier version of the same code plays on a real SW100M.
+> **Not released yet.** It plays on a real SW100M, both on its own and with Lyrion Music Server. The first release follows soon.
 
 <!-- Real captures only, no mock-ups. Replace each placeholder with the picture named in it. -->
 | On the phone | In the browser |
