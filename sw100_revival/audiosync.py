@@ -160,7 +160,8 @@ class Server:
         self.client = {}  # what the adapter reported last, by letter
         self.sent = collections.OrderedDict()  # the last packets, in case the adapter asks for them again
         self.writer = self.announcer = None
-        self.closing = self.joined = self.left = self.paused = False
+        self.closing = self.left = self.paused = False
+        self.joined = 0.0  # when it was invited
         self.seq, self.start, self.frames, self.t0 = 0, 0, 0, 0.0
         self.stage = "starting"
         self.connected, self.greeted, self.synced, self.gone = (asyncio.Event() for _ in range(4))
@@ -301,7 +302,7 @@ class Server:
         if join:
             await asyncio.sleep(1)  # it looks for us as soon as it gets the invitation
             self.audio.sendto(build_join(self.ids.group), (self.target, self.p.join))
-            self.joined = True
+            self.joined = time.monotonic()
             self.step("invited the adapter")
         if not await self.wait(self.connected, self.timeout):
             self.step("the adapter never connected")
@@ -346,12 +347,15 @@ class Server:
             await asyncio.sleep(0.05)
 
     async def disconnect(self):
-        self.closing = True
-        if self.announcer:
-            self.announcer.cancel()
         try:
+            if self.joined:  # just invited: it will come, and only then can we make it leave
+                await self.wait(self.connected, max(0, self.joined + 3 - time.monotonic()))
+            self.closing = True
+            if self.announcer:
+                self.announcer.cancel()
             await self.leave()
         finally:
+            self.closing = True
             self.close()
             if self.writer:
                 self.writer.close()

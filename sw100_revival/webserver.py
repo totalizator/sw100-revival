@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import functools
 import ipaddress
 import socket
 import urllib.parse
@@ -41,6 +42,13 @@ def host_name(netloc):
         return ""
 
 
+@functools.lru_cache
+def own_names():
+    """Slow if the network's name server is slow, so WebServer.start() calls it first, in a thread."""
+    me = socket.gethostname().lower().split(".")[0]
+    return {"localhost", me, me + ".local", socket.getfqdn().lower()}
+
+
 def own_name(name):
     """Is this a name for a machine in the home network?
 
@@ -50,8 +58,7 @@ def own_name(name):
         ipaddress.ip_address(name)
         return True
     except ValueError:
-        me = socket.gethostname().lower().split(".")[0]
-        return name in ("localhost", me, me + ".local", socket.getfqdn().lower())
+        return name in own_names()
 
 
 class WebServer:
@@ -61,6 +68,7 @@ class WebServer:
         self.ip, self.port, self.log, self.routes = ip, port, log, []
 
     async def start(self):
+        await asyncio.to_thread(own_names)
         self.server = await asyncio.start_server(self._connection, self.ip, self.port, limit=2**16)
 
     def stop(self):
@@ -84,7 +92,7 @@ class WebServer:
         body = await reader.readexactly(size)
         request = Request(method, urllib.parse.urlsplit(target).path, headers, body, writer.get_extra_info("peername")[0])
         response = await self.answer(request)
-        data = response.body.encode()
+        data = response.body.encode("utf-8", "replace")  # a broken character in a name must not break the page
         head = {
             "Content-Type": 'text/xml; charset="utf-8"',
             "Content-Length": len(data),

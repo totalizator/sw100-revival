@@ -8,6 +8,7 @@ import time
 from . import __version__
 from .output import PAUSED, PLAYING, STARTING
 from .source import Track, allowed
+from .stations import NotSaved
 from .tracks import Refused
 from .webserver import Response
 
@@ -134,6 +135,8 @@ class StandaloneControl:
             raise Failed("bad list of stations")
         except ValueError as e:
             raise Failed(str(e))
+        except NotSaved as e:
+            raise Failed(str(e), 500)
         if self.stations.has(self.player.track.uri):  # saved while it plays: next and previous go on from here
             self.stations.played(self.player.track.uri)
 

@@ -153,6 +153,20 @@ class Program(unittest.TestCase):
         self.until(lambda: "the adapter is free" in "".join(self.out))
         self.assertEqual(self.adapter()["group"], "")
 
+    def test_removing_the_program_ends_only_its_own_group(self):
+        other = str(uuid.uuid4())
+        self.begin(other)
+        self.start("free", "--ours")
+        self.assertEqual((self.p.wait(20), self.adapter()["group"]), (0, other), "".join(self.out))
+        self.start("free")
+        self.p.wait(20)
+        self.start("standalone")
+        self.until(lambda: self.adapter()["group"])
+        self.p.kill()  # a crash
+        self.p.wait()
+        self.start("free", "--ours")
+        self.assertEqual((self.p.wait(40), self.adapter()["group"]), (0, ""), "".join(self.out))
+
     def test_lyrion_mode_cleans_up_after_a_crash(self):
         """There is no server here: the adapter must still be given back, and the program must keep trying."""
         self.begin()

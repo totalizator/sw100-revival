@@ -1,6 +1,7 @@
 """The player for Lyrion Music Server: logs in like a Squeezebox (SlimProto), so Lyrion decides what plays.
 
-GAINS and the way it is used come from Lyrion's Slim/Player/Squeezebox2.pm (GPL version 2).
+GAINS and the way it is used come from Lyrion's Slim/Player/Squeezebox2.pm (GPL version 2):
+Logitech Media Server Copyright 2001-2024 Logitech. Lyrion Music Server Copyright 2024 Lyrion Community.
 """
 
 import asyncio

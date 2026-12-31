@@ -1,17 +1,20 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-let state = null, editing = false, drawn = "", known = "", offered = "", busyUntil = {}, waiting = {}, polling = 0;
+let state = null, editing = false, drawn = "", known = "", offered = "", busyUntil = {}, waiting = {}, polling = 0, asking = false;
 
 // ---------- talking to the program ----------
 async function call(method, what, body) {
   const options = { method, headers: { "X-SW100": "1", "Content-Type": "application/json" } };
   if (body) options.body = JSON.stringify(body);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), method === "GET" ? 4000 : 20000);
   let answer, data;
   try {
-    answer = await fetch("/api/" + what, options);
+    answer = await fetch("/api/" + what, { ...options, signal: stop.signal }); // without a limit, a machine that is off is noticed only after minutes
     data = await answer.json();
   } catch {
     throw new Error("The program does not answer. Is it still running?");
+  } finally {
+    clearTimeout(timer);
   }
   if (!answer.ok) throw new Error(sentence(data.error || "This did not work"));
   return data;
@@ -28,8 +31,9 @@ async function send(what, body = {}, method = "POST") {
   }
 }
 async function poll() {
-  if (!document.hidden) {
+  if (!document.hidden && !asking) { // one question at a time, or a slow failure would never count
     const mine = ++polling;
+    asking = true;
     try {
       const data = await call("GET", "state");
       if (mine === polling) { show(data); if (lost) say(""); lost = false; }
@@ -42,6 +46,8 @@ async function poll() {
       $("player").dataset.playing = "stopped";
       put("toggle", "Play");
       light("wrong");
+    } finally {
+      asking = false;
     }
   }
 }
@@ -103,8 +109,8 @@ function show(s) {
   $("mute").setAttribute("aria-pressed", s.mute);
   $("stations").hidden = s.mode !== "standalone";
   offer(s);
+  if (s.stations && !(editing && document.activeElement.matches("#list input"))) stations(); // not while someone is typing
   if (s.stations && !editing) {
-    stations();
     [...$("list").children].forEach((row, i) => row.firstChild.setAttribute("aria-current", s.stations[i].url === s.url));
   }
   info(s);
@@ -141,6 +147,11 @@ function stations(force) {
   const now = JSON.stringify([state.stations, editing]);
   if (now === drawn && !force) return;
   drawn = now;
+  const rows = [...$("list").children];
+  if (editing && rows.length && rows.length === state.stations.length && rows.every((row, i) => row.dataset.url === state.stations[i].url)) {
+    rows.forEach((row, i) => relabel(row, state.stations[i].name)); // only names changed: keep the buttons, one may just be pressed
+    return;
+  }
   const parts = () => [...$("list").querySelectorAll("button, input")], old = document.activeElement, place = parts().indexOf(old);
   $("files").hidden = !editing;
   $("export").disabled = !state.stations.length;
@@ -155,34 +166,56 @@ function stations(force) {
       row.append(b);
       return row;
     }
+    row.dataset.url = x.url;
+    const here = (how) => change((l) => { // by address: another page may have changed the list meanwhile
+      const at = l.findIndex((y) => y.url === x.url);
+      if (at < 0) return "This station is no longer in the list.";
+      how(l, at);
+    });
     const name = labelled(make("input", null, { value: x.name, maxLength: 100 }), "Name of the station");
-    name.onchange = () => change((l) => { l[i].name = name.value; });
-    const button = (text, label, change_, off) => labelled(make("button", text, { type: "button", disabled: !!off, onclick: () => change(change_) }), `${label} ${x.name}`);
+    name.onchange = () => here((l, at) => { l[at].name = name.value; });
+    const button = (text, label, how, off) => {
+      const b = make("button", text, { type: "button", disabled: !!off, onclick: () => here(how) });
+      b.dataset.label = label;
+      return b;
+    };
     row.append(name,
-      button("↑", "Move up", (l) => l.splice(i - 1, 0, ...l.splice(i, 1)), i === 0),
-      button("↓", "Move down", (l) => l.splice(i + 1, 0, ...l.splice(i, 1)), i === state.stations.length - 1),
-      button("×", "Delete", (l) => l.splice(i, 1)));
+      button("↑", "Move up", (l, at) => l.splice(Math.max(0, at - 1), 0, ...l.splice(at, 1)), i === 0),
+      button("↓", "Move down", (l, at) => l.splice(at + 1, 0, ...l.splice(at, 1)), i === state.stations.length - 1),
+      button("×", "Delete", (l, at) => l.splice(at, 1)));
+    relabel(row, x.name);
     return row;
   }));
   // Keep the keyboard focus: on the same button of the same station, or else in the same place
   if (place >= 0) (parts().find((x) => old.type === "button" && x.getAttribute("aria-label") === old.getAttribute("aria-label")) || parts()[place])?.focus();
 }
+function relabel(row, name) {
+  row.firstChild.value = name;
+  row.querySelectorAll("button").forEach((b) => labelled(b, `${b.dataset.label} ${name}`));
+}
+const usable = (url) => { try { return url.length <= 2000 && /^https?:\/\/[^/]/i.test(url) && !!new URL(url).hostname; } catch { return false; } };
 function playlist(text) { // M3U: a line with the name, then a line with the address
   const list = [];
   let name = "";
   for (const line of text.split(/[\r\n]+/).map((x) => x.trim())) {
-    if (/^#EXTINF:/i.test(line)) name = line.replace(/"[^"]*"/g, "").replace(/^[^,]*,?/, "").trim(); // some lists have "a, b" in front of it
-    else if (/^https?:\/\/[^/]/i.test(line)) { list.push({ name: (name || line.split("/")[2]).slice(0, 100), url: line }); name = ""; }
+    if (/^#EXTINF:/i.test(line)) name = (line.match(/^[^:]*:(?:"[^"]*"|[^,"])*,(.*)$/) || ["", ""])[1].trim(); // some lists have x="a, b" in front of it
+    else if (/^https?:/i.test(line)) { // cut by whole characters: half an emoji can't be saved
+      list.push({ name: [...(name || line.split("/")[2] || line)].slice(0, 100).join("").trim(), url: line, bad: !usable(line) });
+      name = "";
+    }
     else if (line && line[0] !== "#") name = "";
   }
   return list;
 }
-async function change(how) {
-  const list = state.stations.map((x) => ({ ...x }));
-  how(list);
-  const ok = await send("stations", { stations: list, revision: state.revision }, "PUT");
-  if (editing) stations(true);
-  return ok;
+let changes = Promise.resolve();
+function change(how) { // one after the other: each starts from the result of the one before. how can return a reason to do nothing
+  return (changes = changes.catch(() => {}).then(async () => {
+    const list = state.stations.map((x) => ({ ...x })), no = how(list);
+    if (typeof no === "string") say(no);
+    const ok = typeof no !== "string" && await send("stations", { stations: list, revision: state.revision }, "PUT");
+    if (editing) stations(true);
+    return ok;
+  }));
 }
 
 // ---------- controls ----------
@@ -203,11 +236,13 @@ $("file").onchange = async () => {
   if (!file) return;
   const found = file.size < 1e6 ? playlist(await file.text()) : [];
   $("file").value = ""; // so that the same file can be chosen again
-  const urls = new Set(state.stations.map((x) => x.url)), fresh = found.filter((x) => !urls.has(x.url) && urls.add(x.url));
-  if (fresh.length && !(await change((l) => l.push(...fresh)))) return put("result", "Nothing was imported.");
-  const known = found.length - fresh.length;
+  const good = found.filter((x) => !x.bad), bad = found.length - good.length;
+  const urls = new Set(state.stations.map((x) => x.url));
+  const fresh = good.filter((x) => !urls.has(x.url) && urls.add(x.url)).map(({ name, url }) => ({ name, url }));
+  if (fresh.length && !(await change((l) => { l.push(...fresh); }))) return put("result", "Nothing was imported.");
+  const known = good.length - fresh.length;
   put("result", !found.length ? "No stations found in this file. It must be an M3U playlist with web addresses."
-    : `${fresh.length} added` + (known ? `, ${known} already in the list.` : "."));
+    : `${fresh.length} added` + (known ? `, ${known} already in the list` : "") + (bad ? `, ${bad} skipped: bad address` : "") + ".");
 };
 $("volume").oninput = () => {
   busyUntil.volume = Date.now() + 1500;
@@ -223,7 +258,7 @@ $("link").onsubmit = async (event) => {
 $("save").onsubmit = (event) => {
   event.preventDefault();
   const name = $("station").value.trim(), url = offered; // what the user sees, even if something else has just started
-  if (name) change((l) => l.push({ name, url }));
+  if (name) change((l) => { l.push({ name, url }); });
 };
 document.addEventListener("visibilitychange", poll);
 setInterval(poll, 1000);

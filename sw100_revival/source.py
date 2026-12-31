@@ -15,10 +15,14 @@ CHUNK = FRAMES * 4  # bytes in one packet
 class Track:
     def __init__(self, uri="", title="", mime="", duration=0.0, meta=""):
         self.uri, self.title, self.mime, self.duration, self.meta = uri, title, mime, duration, meta
+        self.live = False  # a radio station: it has no end and no positions. Known once it has started
 
 
 def allowed(url):
-    return urllib.parse.urlsplit(url).scheme.lower() in ("http", "https")
+    try:
+        return urllib.parse.urlsplit(url).scheme.lower() in ("http", "https")
+    except ValueError:  # http://[
+        return False
 
 
 def stream_url(track):
@@ -41,9 +45,25 @@ def stream_url(track):
 
 
 def seek_kind(url):
-    """Can we start in the middle? jump: the server supports it; skip: decode and discard; None: a live stream."""
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": "bytes=0-0"}), timeout=10) as r:
-        return "jump" if r.status == 206 else "skip" if r.headers.get("Content-Length") else None
+    """Can we start in the middle? jump: the server supports it; skip: decode and discard; None: no, or a live stream."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": "bytes=0-0"}), timeout=10) as r:
+            hls = "mpegurl" in r.headers.get_content_type() or urllib.parse.urlsplit(r.url).path.lower().endswith(".m3u8")
+            if not hls:
+                if any(k.lower().startswith("icy-") for k in r.headers):
+                    return None
+                return "jump" if r.status == 206 else "skip" if r.headers.get("Content-Length") else None
+        for _ in range(2):  # a list of qualities leads to the list of pieces; only a finished one has an end mark
+            with urllib.request.urlopen(url, timeout=10) as r:
+                text, url = r.read(2**20).decode("utf-8", "replace"), r.url
+            if "#EXT-X-STREAM-INF" not in text:
+                return "jump" if "#EXT-X-ENDLIST" in text else None
+            url = urllib.parse.urljoin(url, next(x.strip() for x in text.splitlines() if x.strip() and x.strip()[0] != "#"))
+            if not allowed(url):
+                return None
+    except Exception:  # ffmpeg understands more servers than Python does, for example old Shoutcast: let it try from the start
+        pass
+    return None
 
 
 class Source:
@@ -57,6 +77,7 @@ class Source:
         self.track, self.pos = track, pos
         self.proc, self.head, self.total = None, b"", 0  # head: decoded but not used yet
         self.titles, self.listener = [], None  # [(bytes of sound before it, title)], from radio stations
+        self.station = self.endless = False  # does it look like a radio station? Does ffmpeg know no length?
 
     async def start(self):
         url = await asyncio.to_thread(stream_url, self.track)
@@ -68,7 +89,9 @@ class Source:
             before = ["-analyzeduration", "1000000", "-probesize", "200000"]
         if self.pos:
             kind = await asyncio.to_thread(seek_kind, url)
-            if kind:
+            if not kind:
+                self.pos = 0.0
+            else:
                 (before if kind == "jump" else after).extend(["-ss", f"{self.pos:.3f}"])
         await self.run([*self.NETWORK, *before, "-i", url, *after])
         return self
@@ -81,7 +104,14 @@ class Source:
 
     async def listen(self):
         """ffmpeg's messages: titles, the station's own name, and errors for the log."""
-        while line := (await self.proc.stderr.readline()).decode("utf-8", "replace").rstrip():
+        async for line in self.proc.stderr:
+            line = line.decode("utf-8", "replace").rstrip()
+            if re.match(r"\[info\] +icy-|\[info\] Input #0, hls", line):
+                self.station = True
+            elif re.match(r"\[info\] +Duration: N/A", line):
+                self.endless = not self.track.duration
+            if self.station and self.endless:
+                self.track.live = True
             m = re.search(r"Metadata update for StreamTitle: (.*)", line)
             if m:
                 self.titles.append((self.total + len(self.proc.stdout._buffer), m[1].strip()))

@@ -87,15 +87,16 @@ The web page has no password, so everybody in your network can use it. It works 
 
 | Problem | Try |
 |---|---|
-| "the adapter never connected" | The adapter can't reach this machine. Usually a firewall: `sudo bash installer/sw100-revival check` shows the rules for ufw. Guest networks often keep devices apart |
-| "another program uses the adapter" | Stop the other program. If there is none, the adapter is stuck in an old group: `sudo sw100-revival stop`, then `sudo sw100-revival free` |
+| "the adapter never connected" | The adapter can't reach this machine. Usually a firewall: `sudo bash installer/sw100-revival check` shows the rules for ufw. Guest networks often keep devices apart. The adapter may have joined the group all the same, and then Spotify Connect doesn't work until you have fixed this, or run `free` as in the next row on a machine that it can reach |
+| "another program uses the adapter" | Stop the other program. If there is none, the adapter is stuck in an old group: `sudo sw100-revival stop`, then `sudo sw100-revival free`. Without an installation: `sudo bash installer/sw100-revival free 192.0.2.10`, with the address of your adapter |
 | UDP port 123 is in use | A time server runs on this machine. Use another machine |
+| A station has stopped | The program tries again for 15 minutes. After that, press Play |
 | Crackling | Lower `MAX_VOLUME` and turn the amplifier up instead |
 | Out of step with other rooms in Lyrion | Change the audio delay in Lyrion's player settings |
 | Still nothing | Unplug the adapter for 10 seconds |
 
 ## What it does to the adapter
-It uses the adapter's own multiroom function: this program leads a group, and the adapter plays along. The firmware is not changed, and nothing is set up on the adapter except the group and the volume. The group is saved in the adapter, so the program always ends it when it stops, or at the next start after a crash. [PROTOCOL.md](PROTOCOL.md) explains the details.
+It uses the adapter's own multiroom function: this program leads a group, and the adapter plays along. The firmware is not changed, and nothing is set up on the adapter except the group and the volume. The group is saved in the adapter, so the program ends it when it stops, or at the next start after a crash. It can't do that while the adapter can't reach this machine. [PROTOCOL.md](PROTOCOL.md) explains the details.
 
 It does not repair Spotify, and it does not touch Spotify's copy protection.
 
@@ -103,6 +104,6 @@ It does not repair Spotify, and it does not touch Spotify's copy protection.
 `bash tests/run_all.sh` needs no adapter and sends nothing into your network. To run the program without installing it: `sudo python3 -m sw100_revival --help`. `bash tests/lyrion_server.sh start` adds a throwaway Lyrion server in Docker for more tests.
 
 ## Licence
-GPL version 2, see `LICENSE`. The volume table in `slimproto.py` comes from Lyrion Music Server.
+Copyright 2026 totalizator. GPL version 2, see `LICENSE`. The volume table in `slimproto.py` comes from Lyrion Music Server: copyright 2001-2024 Logitech, 2024 Lyrion Community.
 
 Unofficial hobby project. Not affiliated with or endorsed by Philips, Frontier Silicon, Spotify or the Lyrion community. Names are used only to say what this works with.

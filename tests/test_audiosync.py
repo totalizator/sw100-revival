@@ -80,6 +80,11 @@ class Session(unittest.TestCase):
         srv = self.play(sound=False, join=False, ready=False, saved_group=(uuid.UUID(IDS.group), "x"))
         self.assertEqual((srv.joined, srv.left, self.a.nvs), (False, True, None))
 
+    def test_leaves_when_stopped_right_after_the_invitation(self):
+        """The adapter has saved the group by then, but it is not connected yet."""
+        srv = self.play(sound=False, slow_join=1.2, timeout=0.3)
+        self.assertEqual((self.a.joins, srv.left, self.a.nvs), (1, True, None))
+
     def test_an_unconfirmed_leave_is_reported(self):
         srv = self.play(0.3, ignore_leave=True)
         self.assertFalse(srv.left)

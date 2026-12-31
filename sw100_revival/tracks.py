@@ -8,8 +8,15 @@ from .output import EMPTY, PAUSED, PLAYING, STARTING, STOPPED, Output, PlayError
 from .source import CHUNK, Source, Track
 
 
+STATION_PAUSES = 1, 30, 900  # seconds between attempts to reach a station again: the first, the longest, all together
+
+
 class LinkLost(Exception):
     pass
+
+
+class StationLost(Exception):
+    """A radio station stopped sending."""
 
 
 class Refused(Exception):
@@ -95,13 +102,14 @@ class TrackPlayer(Output):
             if not self.playing():
                 raise Refused("nothing loaded")
             await self._halt()
+            self.error = ""
             self.set_state(PAUSED)
 
     async def stop(self):
         async with self.busy:
             if self.track.uri:
                 await self._halt()
-                self.base = 0.0
+                self.base, self.error = 0.0, ""
                 self.set_state(STOPPED)
 
     async def seek(self, pos):
@@ -143,9 +151,9 @@ class TrackPlayer(Output):
     async def go(self, step):
         """Next (1) or previous (-1): another station, or the track that an app has queued, or this track again."""
         uri = self.track.uri
-        radio = not uri or bool(self.stations and self.stations.has(uri))
-        if step > 0:
-            await (self.station(1) if radio and not self.next else self.skip())
+        radio = not uri or self.track.live or bool(self.stations and self.stations.has(uri))
+        if step > 0:  # a link without a length may be anything: then a station is better than nothing
+            await (self.station(1) if not self.next and (radio or not self.track.duration) else self.skip())
         else:
             await (self.station(-1) if radio else self.seek(0.0))
 
@@ -168,13 +176,16 @@ class TrackPlayer(Output):
 
     # --- playing
     async def _run(self):
-        lost = 0
+        lost, pause, silent = 0, STATION_PAUSES[0], None  # silent: since when a station has been gone
         while True:
+            began = time.monotonic()
             try:
                 await self._feed()
                 break
             except LinkLost:
                 self.base, self.sending = self.position(), False
+                if time.monotonic() - began > 60:  # it has worked well since the last time
+                    lost, silent = 0, None
                 lost += 1
                 if lost > 2:
                     self.error = "the connection to the adapter keeps breaking"
@@ -182,6 +193,16 @@ class TrackPlayer(Output):
                 self.log("the adapter disconnected, reconnecting")
                 self.set_state(STARTING)
             except Exception as e:  # not CancelledError
+                if isinstance(e, StationLost) and (silent is None or time.monotonic() - began > 60):
+                    pause, silent = STATION_PAUSES[0], time.monotonic()
+                if silent is not None and time.monotonic() - silent < STATION_PAUSES[2]:
+                    self.base, self.sending = 0.0, False
+                    self.error = "the station stopped sending; trying again"
+                    self.log(self.error, "in", pause, "s:", str(e) or type(e).__name__)
+                    self.set_state(STARTING)
+                    await asyncio.sleep(pause)
+                    pause = min(2 * pause, STATION_PAUSES[1])
+                    continue
                 self.error = str(e) or type(e).__name__
                 self.log("cannot play:", self.error)
                 self.base, self.sending = 0.0, False
@@ -199,7 +220,21 @@ class TrackPlayer(Output):
 
     async def _feed(self):
         await self.link()
-        srv, src, ahead = self.srv, Source(self.track, self.base), None
+        srv, src = self.srv, Source(self.track, self.base)
+        ahead = preparing = None  # the Source of the next track, and the task that starts it
+
+        async def forget():
+            nonlocal ahead, preparing
+            if ahead:
+                preparing.cancel()
+                await asyncio.gather(preparing, return_exceptions=True)
+                await ahead.close()
+            ahead = preparing = None
+
+        def prepare(track):
+            nonlocal ahead, preparing
+            ahead = Source(track)
+            preparing = asyncio.create_task(ahead.start())
 
         async def new_timeline():  # continues at self.base
             await srv.begin()
@@ -207,12 +242,13 @@ class TrackPlayer(Output):
 
         try:
             await src.start()
+            self.base = src.pos  # 0 if it can't start in the middle
             await src.prime(1.0)
             buf = await src.read(CHUNK)
             if not buf:
                 raise PlayError("no sound could be read from the address")
             await new_timeline()
-            self.source = src
+            self.source, self.error = src, ""
             self.set_state(PLAYING)
             ended = len(buf) < CHUNK
             while True:
@@ -223,12 +259,12 @@ class TrackPlayer(Output):
                     if not track:
                         break
                     if not ahead or ahead.track is not track:
-                        if ahead:
-                            await ahead.close()
-                        ahead = await Source(track).start()
+                        await forget()
+                        prepare(track)
+                    await preparing  # if it can't be played, this is the moment to say so
                     await src.close()
                     self.source = src = ahead
-                    ahead = None  # the same timeline goes on: no gap
+                    ahead = preparing = None  # the same timeline goes on: no gap
                     first = srv.frames + len(buf) // 4
                     due = LEAD + first / RATE + srv.t0 - time.monotonic()
                     self.boundary = asyncio.get_running_loop().call_later(max(0, due), self._advance, track, first)
@@ -252,16 +288,17 @@ class TrackPlayer(Output):
                 buf = await src.read(CHUNK)
                 ended = len(buf) < CHUNK
                 if self.next and not ahead and src.decoded():
-                    ahead = await Source(self.next).start()
+                    prepare(self.next)
             if len(buf) >= 4 and not await srv.push(buf[: len(buf) // 4 * 4]):
                 raise LinkLost
             if await srv.wait(srv.gone, max(0, LEAD - srv.behind()) + 0.2):  # let the last second play
                 raise LinkLost
+            if src.track.live or src.endless and self.stations and self.stations.has(src.track.uri):
+                raise StationLost("the stream ended")
         finally:
             self.source = None
             if self.boundary:
                 self.boundary.cancel()
                 self.boundary = None
-            for s in (src, ahead):
-                if s:
-                    await s.close()
+            await src.close()
+            await forget()

@@ -187,7 +187,7 @@ class Output:
     async def _take(self):
         try:
             await self.link()
-        except PlayError:
+        except Exception:  # _connected() has logged it
             self.retry_at = time.monotonic() + self.pause_time
             self.pause_time = min(2 * self.pause_time, RETRY[1])
 

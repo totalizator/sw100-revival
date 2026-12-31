@@ -89,6 +89,18 @@ class Light(Player):
         self.until(lambda: told() == ["p", "u", "p", "u"])
 
 
+class Queue(Player):
+    def test_an_unreadable_next_track_does_not_cut_off_this_one(self):
+        self.do(self.sp.set_track(Track(self.url + "/b.wav")))
+        self.do(self.sp.set_next(Track(self.url + "/missing.m3u")))
+        self.do(self.sp.play())
+        self.until(lambda: self.sp.status == "ERROR_OCCURRED")
+        self.assertIn("404", self.sp.error)
+        time.sleep(0.3)
+        self.assertGreater(len(self.in_order()), len(B1) - 1376)
+        self.assertTrue(B1.startswith(self.in_order()))
+
+
 class LostInPause(Player):
     ADAPTER = {"lose_after": 1.8}
 
@@ -97,6 +109,7 @@ class LostInPause(Player):
         self.play("/long.wav")
         time.sleep(1.0)
         self.do(self.sp.pause())
+        time.sleep(0.1)  # the last packet may still be on its way
         at, n, first = self.sp.position(), len(self.a.timeline), self.sp.srv
         self.until(lambda: self.a.lost)
         self.until(lambda: self.sp.linked() and self.sp.srv is not first)

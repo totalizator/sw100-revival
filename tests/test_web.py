@@ -2,13 +2,17 @@
 
 import json
 import os
+import subprocess
+import sys
 import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
-from support import LONG, Case, free_block
+from support import LONG, ROOT, Case, free_block
 
+from sw100_revival import tracks
 from sw100_revival.source import Track
 from sw100_revival.stations import Stations
 from sw100_revival.tracks import TrackPlayer
@@ -97,6 +101,24 @@ class Commands(Web):
         self.assertEqual(self.state()["station"], "Three")
         self.assertEqual(self.post("previous")[1]["title"], "Two")
 
+    def test_next_leaves_a_link_that_is_not_saved(self):
+        self.save(("One", "/a.wav"))
+        self.post("link", url=self.url + "/long.wav")
+        self.assertEqual(self.post("next")[1]["title"], "One")
+
+    def test_half_characters_do_not_break_the_page(self):
+        item = {"name": "x\ud83d", "url": self.url + "/a.wav"}
+        self.assertEqual(self.call("PUT", "/api/stations", {"stations": [item], "revision": 0})[0], 400)
+        self.assertEqual(self.post("link", **item)[0], 200)
+        self.assertEqual(self.state()["title"], "x?")
+
+    def test_a_full_disk_is_reported(self):
+        self.save(("One", "/a.wav"))
+        self.sp.stations.path += "/no/folder"
+        code, answer = self.save(("Two", "/a.wav"))
+        self.assertEqual((code, self.state()["stations"][0]["name"]), (500, "One"))
+        self.assertIn("can't be saved", answer["error"])
+
     def test_two_pages_do_not_overwrite_each_other(self):
         old = self.state()["revision"]
         self.save(("One", "/a.wav"))
@@ -113,6 +135,7 @@ class Commands(Web):
             ("seek", {"seconds": -1}),
             ("link", {"url": "file:///etc/passwd"}),
             ("link", {"url": "concat:a|b"}),
+            ("link", {"url": "http://["}),
             ("link", {}),
         ):
             self.assertEqual(self.post(what, **body)[0], 400, (what, body))
@@ -162,21 +185,44 @@ class Foreign(Web):
         self.assertEqual((self.asked, self.state()["adapter"]), (1, {"firmware": "1.2.3", "signal": 71, "address": "192.0.2.7"}))
 
 
-class Titles(Web):
-    def test_song_titles_of_a_station(self):
-        """The title changes when it can be heard, not when it arrives."""
-        import subprocess
-        import sys
-
-        from support import ROOT
-
-        mp3, port = os.path.join(self.dir.name, "r.mp3"), free_block()
+class Station(Web):
+    def setUp(self):
+        super().setUp()
+        self.mp3, self.port = os.path.join(self.dir.name, "r.mp3"), free_block()
         tone = "-f lavfi -i sine=frequency=440:sample_rate=44100 -t 20 -ac 2 -b:a 128k"
-        subprocess.run(["ffmpeg", "-loglevel", "error", *tone.split(), mp3], check=True)
-        radio = subprocess.Popen([sys.executable, os.path.join(ROOT, "tests", "radio.py"), mp3, str(port)], stderr=subprocess.DEVNULL)
+        subprocess.run(["ffmpeg", "-loglevel", "error", *tone.split(), self.mp3], check=True)
+        self.send()
+        self.post("link", url=f"http://127.0.0.1:{self.port}/")
+
+    def send(self):
+        cmd = [sys.executable, os.path.join(ROOT, "tests", "radio.py"), self.mp3, str(self.port)]
+        self.radio = radio = subprocess.Popen(cmd, stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: (radio.kill(), radio.wait()))
         time.sleep(1)
-        self.post("link", url=f"http://127.0.0.1:{port}/")
+
+    @mock.patch.object(tracks, "STATION_PAUSES", (0.5, 1, 60))
+    def test_comes_back_after_an_interruption(self):
+        self.until(lambda: self.state()["playing"] == "playing")
+        self.radio.kill()
+        self.until(lambda: self.state()["problem"], 40)
+        self.assertEqual((self.state()["playing"], self.a.joins), ("starting", 1))
+        self.assertIn("trying again", self.state()["problem"])
+        self.send()
+        self.until(lambda: self.state()["playing"] == "playing")
+        self.assertEqual((self.state()["problem"], self.a.joins), ("", 1))
+        self.assertEqual(self.post("next")[0], 409)  # there is no station to change to
+        self.post("stop")
+
+    @mock.patch.object(tracks, "STATION_PAUSES", (0.2, 0.2, 1))
+    def test_gives_up_in_the_end_and_says_why(self):
+        self.until(lambda: self.state()["playing"] == "playing")
+        self.radio.kill()
+        self.until(lambda: self.sp.status == "ERROR_OCCURRED", 40)
+        self.assertEqual(self.state()["playing"], "stopped")
+        self.assertTrue(self.state()["problem"])
+
+    def test_song_titles_of_a_station(self):
+        """The title changes when it can be heard, not when it arrives."""
         self.until(lambda: self.state()["title"] == "Tester - First Song")
         s = self.state()
         self.assertEqual((s["subtitle"], s["station"], s["duration"]), ("Test Radio", "Test Radio", None))  # the name it sends

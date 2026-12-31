@@ -8,6 +8,10 @@ from .source import Track, allowed
 MAX_STATIONS = 200
 
 
+class NotSaved(Exception):
+    """The list could not be written to the disk, so it stays as it was."""
+
+
 class Stations:
     def __init__(self, path, log=print):
         self.path, self.log = path, log
@@ -29,32 +33,37 @@ class Stations:
         out = []
         for x in items:
             name, url = str(x["name"]).strip(), str(x["url"]).strip()
-            if not name or len(name) > 100 or len(url) > 2000 or not allowed(url):
-                raise ValueError(f"bad station: {name or url!r}")
+            broken = any("\ud800" <= c <= "\udfff" for c in name + url)  # half a character: it can't be saved or sent
+            if broken or not name or len(name) > 100 or len(url) > 2000 or not allowed(url):
+                raise ValueError("bad station: " + ascii(url if broken else name or url)[:80])
             out.append({"name": name, "url": url})
         if len(out) > MAX_STATIONS or len({x["url"] for x in out}) != len(out):
             raise ValueError(f"more than {MAX_STATIONS} stations, or the same address twice")
         return out
 
     def replace(self, items):
-        self.items = self.checked(items)
+        items = self.checked(items)
+        self.save(items, self.last)
+        self.items = items
         self.revision += 1
-        self.save()
 
     def played(self, url):
         if url != self.last:
             self.last = url
-            self.save()
+            try:
+                self.save(self.items, url)
+            except NotSaved as e:
+                self.log(e)
 
-    def save(self):
+    def save(self, items, last):
         if not self.path:
-            return self.log("stations not saved: the file could not be read at the start")
+            raise NotSaved("the stations can't be saved: their file was unreadable at the start, see the log")
         try:
             with open(self.path + ".new", "w", encoding="utf-8") as f:
-                json.dump({"stations": self.items, "last": self.last}, f, indent=1, ensure_ascii=False)
+                json.dump({"stations": items, "last": last}, f, indent=1, ensure_ascii=False)
             os.replace(self.path + ".new", self.path)
         except OSError as e:
-            self.log("cannot save the stations:", e)
+            raise NotSaved(f"the stations can't be saved: {e.strerror or e}")
 
     def has(self, url):
         return any(x["url"] == url for x in self.items)

@@ -1,5 +1,6 @@
 """Finds the adapter, and reads its state over its own web interface (FSAPI). This module never changes anything on it."""
 
+import http.client
 import re
 import socket
 import time
@@ -37,11 +38,10 @@ class Adapter:
     def get(self, node):
         """The value of a node, or None if the adapter doesn't have it."""
         url = f"http://{self.ip}:{self.port}/fsapi/GET/{node}?{urllib.parse.urlencode({'pin': self.pin})}"
-        with OPENER.open(url, timeout=self.timeout) as r:
-            data = r.read(65536)
         try:
-            root = ET.fromstring(data)
-        except ET.ParseError as e:
+            with OPENER.open(url, timeout=self.timeout) as r:
+                root = ET.fromstring(r.read(65536))
+        except (http.client.HTTPException, ET.ParseError) as e:
             raise OSError(f"unreadable answer from the adapter: {e}")
         value = root.find("value")
         if (root.findtext("status") or "").strip() != "FS_OK" or value is None or not len(value):
@@ -61,17 +61,19 @@ class Adapter:
 
 
 def search(seconds=3):
-    """The addresses of all devices in this network that have the same kind of module: one question to everybody."""
+    """The addresses of all devices in this network that have the same kind of module: a question to everybody, three times."""
     question = ["M-SEARCH * HTTP/1.1", "HOST: 239.255.255.250:1900", 'MAN: "ssdp:discover"', "MX: 2", "ST: ssdp:all", "", ""]
-    found, end = [], time.monotonic() + seconds
+    found, start, asked = [], time.monotonic(), 0
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.sendto("\r\n".join(question).encode(), ("239.255.255.250", 1900))
-        while (left := end - time.monotonic()) > 0:
-            s.settimeout(left)
+        while (now := time.monotonic() - start) < seconds:
+            if asked < 3 and now >= asked * 0.4:
+                s.sendto("\r\n".join(question).encode(), ("239.255.255.250", 1900))
+                asked += 1
+            s.settimeout(0.1)
             try:
                 data, (ip, _) = s.recvfrom(4096)
             except socket.timeout:
-                break
+                continue
             if b":fs_reference:" in data and ip not in found:
                 found.append(ip)
     return found

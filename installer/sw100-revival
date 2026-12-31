@@ -25,7 +25,8 @@ Everyday use
   restart | stop | start     stop gives the adapter back to Spotify Connect, until the next restart of the machine.
   config                     Edit the settings, then restart the program.
   set NAME=value ...         Change single settings, then restart the program.
-  free                       End a group that the adapter is stuck in, whoever made it.
+  free [ADDRESS]             End a group that the adapter is stuck in, whoever made it. With an address, this
+                             also works without an installation: sudo bash installer/sw100-revival free 192.0.2.10
   help                       This text.
 
 Settings (explained in $CONF)
@@ -116,11 +117,12 @@ check() { # uses the settings in $T; changes nothing
   if command -v systemctl >/dev/null; then ok "systemd"; else no "systemd"; fi
   if /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then ok "Python"; else no "Python 3.10 or newer"; fi
   if command -v ffmpeg >/dev/null; then ok "ffmpeg"; else no "ffmpeg. On Debian and Ubuntu: sudo apt install ffmpeg"; fi
+  command -v ss >/dev/null || no "ss, to see which ports are free. On Debian and Ubuntu: sudo apt install iproute2"
   if [ "$mode" = lyrion ]; then
     if answers "$lyrion" 3483; then ok "Lyrion answers at $lyrion"; else no "a Lyrion server at $lyrion (port 3483). Other address: LYRION_HOST=..."; fi
   fi
   main=$(systemctl show -p MainPID --value $N 2>/dev/null)
-  for pid in $(pgrep -f 'python3? .*(sw100_revival (standalone|lyrion)|(lyrion|dlna)_player\.py)'); do
+  for pid in $(pgrep -f 'python3? .*sw100_revival (standalone|lyrion)'); do
     [ "$pid" = "${main:-0}" ] || no "a free adapter: another player for it runs here (process $pid). Only one can control it, so stop that one first"
   done
   if [ "${main:-0}" = 0 ]; then
@@ -192,7 +194,7 @@ edit() {
   installed
   draft
   while :; do
-    "${EDITOR:-nano}" "$T" || die "the editor failed; nothing was changed"
+    bash -c "${EDITOR:-nano} \"\$1\"" editor "$T" || die "the editor failed; nothing was changed"
     (valid_file "$T") && break
     A=n
     [ -t 0 ] && read -rp "Edit again? [Y/n] " A
@@ -203,8 +205,14 @@ edit() {
 }
 
 remove() {
+  local ip=""
   need_root remove
+  [ -f "$CONF" ] && ip=$(get ADAPTER_IP "$CONF")
   systemctl disable --now $N 2>/dev/null
+  if [ -n "$ip" ] && ! (cd "$APP" && timeout 120 /usr/bin/python3 -B -m sw100_revival free --ours --adapter "$ip" --state "$R/var/lib/$N"); then
+    echo "Note: the adapter may still be in this program's group, and then it doesn't work with Spotify Connect."
+    echo "      If so, run this in the folder of the program: sudo bash installer/$N free $ip"
+  fi
   rm -f "$UNIT" "$CONF" "$CMD"
   rm -rf "$R/opt/$N" "$R/var/lib/private/$N" "$R/var/lib/$N"
   systemctl daemon-reload
@@ -224,9 +232,10 @@ case $command in
   status) installed; systemctl --no-pager -n 10 status $N; echo; echo "Settings ($CONF):"; grep -v '^#' "$CONF" | grep . | sed 's/^/  /' ;;
   logs) exec journalctl -u $N -n 50 -f ;;
   start | stop | restart) need_root "$command"; installed; systemctl "$command" $N && echo "Done: $command." ;;
-  free) need_root free; installed
+  free) need_root free; ip=${1:-}
+    if [ -n "$ip" ]; then valid "ADAPTER_IP=$ip"; else installed; ip=$(get ADAPTER_IP "$CONF"); fi
     [ "$(systemctl is-active $N)" != active ] || die "the program is running and looks after the adapter itself. To free it, stop the program: sudo $N stop"
-    cd "$SOURCE" && exec python3 -B -m sw100_revival free --adapter "$(get ADAPTER_IP "$CONF")" ;;
+    cd "$SOURCE" && exec python3 -B -m sw100_revival free --adapter "$ip" ;;
   remove) remove ;;
   *) echo "Unknown command: $command" >&2; echo >&2; usage >&2; exit 2 ;;
 esac

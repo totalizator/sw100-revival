@@ -146,7 +146,7 @@ class Control(Dlna):
         self.assertEqual(self.state(), "PAUSED_PLAYBACK")
         n, at = len(self.a.pcm), self.pl.position()
         self.assertTrue(0.8 < at < 1.8, at)
-        self.assertEqual([c for c, _ in self.a.commands if c in "ap"][-2:], ["a", "p"])
+        self.until(lambda: [c for c, _ in self.a.commands if c in "ap"][-2:] == ["a", "p"])
         time.sleep(0.6)
         self.assertLessEqual(len(self.a.pcm) - n, 1)
         self.assertEqual(self.pl.position(), at)

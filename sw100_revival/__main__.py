@@ -106,7 +106,13 @@ async def lyrion(a, ids, make_link, adapter):
 
 async def free(a, adapter):
     """End the group the adapter is in, whoever made it. There is no password on groups."""
-    group = await asyncio.to_thread(adapter.group)
+    try:
+        group = await asyncio.to_thread(adapter.group)
+    except OSError as e:
+        raise SystemExit(f"The adapter does not answer at {a.adapter}: {getattr(e, 'reason', e)}")
+    ids = os.path.join(a.state, "identity.json")
+    if a.ours and group and not (os.path.exists(ids) and group == plain(Identity.load(ids).group)):
+        return log("The adapter is in another program's group. Left alone.")
     if not group:
         return log("The adapter is in no group.")
     ids = dataclasses.replace(Identity.new(), group=str(uuid.UUID(group)))
@@ -115,7 +121,9 @@ async def free(a, adapter):
         await link.connect(join=False, ready=False)
     finally:
         await link.disconnect()
-    log("Done: the adapter is free." if link.left else "The adapter did not leave. Unplug it for 10 seconds and try again.")
+    if not link.left:
+        raise SystemExit("The adapter did not leave. Unplug it for 10 seconds and try again.")
+    log("Done: the adapter is free.")
 
 
 def find():
@@ -127,7 +135,10 @@ def find():
         except OSError:
             log(f"{ip}  (does not answer questions)")
     if not found:
-        raise SystemExit("No adapter answered. Does it have power, and is it in the same network? Your router also shows its address.")
+        raise SystemExit(
+            "No adapter answered. Does it have power, and is it in the same network? "
+            "A firewall on this machine can also hide it. Your router shows its address too."
+        )
 
 
 async def start(a):
@@ -162,6 +173,7 @@ def main(argv=None):
     ap.add_argument("--max-volume", type=int, default=55, choices=range(1, 101), metavar="1-100", help=help_volume)
     help_idle = "seconds without music before the adapter is given back to Spotify Connect (default: practically never)"
     ap.add_argument("--idle", type=float, default=999999, help=help_idle)
+    ap.add_argument("--ours", action="store_true", help="only with free: only if the group is the one this program made")
     ap.add_argument("--version", action="version", version=__version__)
     a = ap.parse_args(argv)
     a.web = a.web == "yes"

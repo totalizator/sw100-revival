@@ -2,9 +2,9 @@
 
 AudioSync is the multiroom protocol of Frontier Silicon, whose module is inside the SW100M. One device leads a group and sends it the sound; the others play along. This program is a leader with one member: the adapter.
 
-This description was worked out for interoperability, from the firmware's behaviour and from tests with one SW100M (firmware 2.8.104). It is in our own words and covers protocol ID 1. Other devices may differ.
+This description was worked out for interoperability, from tests with one SW100M (firmware 2.8.104) and from the firmware of a sister model. It is in our own words and covers protocol ID 1. Other devices may differ.
 
-**Marks:** ✔ seen on the adapter. ○ worked out only from firmware for a sister model, or a guess where it says so.
+**Marks:** ✔ seen on the adapter. ○ only read in the sister model's firmware, or a guess where it says so. In a section with ✔, single points can have a ○.
 
 | Channel | Port | Who starts |
 |---|---|---|
@@ -21,7 +21,7 @@ All ports are fixed. That is why the leader needs port 123, and why only one lea
 2. It sends the invitation: the letter `J`, the group UUID (36 characters) and the group name, with nothing in between.
 3. The adapter looks for the leader of that group by SSDP and connects to its port 10003.
 
-There is no password. **The adapter saves the group, also without power.** Until it leaves, it doesn't work with Spotify Connect. So a leader must always send `l` at the end, and must use the same group UUID again after a crash.
+There is no password. **The adapter saves the group**, probably also without power ○. Until it leaves, it doesn't work with Spotify Connect. So a leader must always send `l` at the end, and must use the same group UUID again after a crash.
 
 ## 2. Control ✔
 A message is one letter, one character with the code 64 + length, then the text. Numbers are decimal text: `v` with the value 9830 is `vD9830`.
@@ -37,7 +37,7 @@ A message is one letter, one character with the code 64 + length, then the text.
 | `B` | | A button: `B` play/pause, `C` next, `D` previous; `A` is another kind of play/pause ○. The volume buttons change the volume and are reported with `V` |
 | `R` | | Send packets again: first number in the upper 16 bits, last in the lower 16 |
 | `D` | | Probably "clock is locked" (guess) |
-| | `c` | Number of this member, 0 to 3 |
+| | `c` | Number of this member, 0 to 3 ○ |
 | | `u`, `p` | Go on, pause. With `p` the adapter's light blinks, until `u`. The sound itself is stopped with `a` |
 | | `s` | Stop |
 | | `a` | Sound command. `F` and a packet number: forget what was not played yet; the next stream starts with this packet. **Without it, the first stream stays silent** |
@@ -46,7 +46,7 @@ A message is one letter, one character with the code 64 + length, then the text.
 After the connection, the leader sends `c`, `z` and `u`, each with 0.
 
 ## 3. Clock ✔
-The adapter asks the leader for the time by ordinary SNTP, once a second. After 8 answers it sets its clock, and after 8 more it counts as locked. That takes about 17 s after each join and can't be shortened. Sound sent before that is not played.
+The adapter asks the leader for the time by ordinary SNTP, about once a second. After 8 measurements it sets its clock, and after 8 more it counts as locked ○. That takes about 17 s after each join; we found no way to shorten it. Sound sent before that is not played.
 
 The state can be read from the adapter's web interface (port 80): `netremote.debug.sntpclient.synchronisedwithmaster` is 1 when locked.
 
@@ -65,7 +65,7 @@ Each packet has a header of 24 bytes (little-endian) and up to 1400 bytes of sam
 
 The samples are signed 16-bit little-endian, left and right in turn. 344 frames last 7.8 ms. Send each packet about 1 s before its time.
 
-**The trap with the time:** real Unix time has more than 65535 hours, so it doesn't fit into 16 bits, and the adapter silently drops every packet: they are counted as received, but nothing is heard. The adapter calculates in 32-bit microseconds, so it doesn't notice if whole steps of 2^26 seconds are left out. We therefore stamp packets with *Unix time modulo 2^26 seconds*. A packet must be due in 0.05 to 5 seconds.
+**The trap with the time:** real Unix time has more than 65535 hours, so it doesn't fit into 16 bits, and the adapter silently drops every packet: they are counted as received, but nothing is heard. We therefore stamp packets with *Unix time modulo 2^26 seconds*, and that plays. The reason it works: the firmware calculates in 32-bit microseconds, so it doesn't notice if whole steps of 2^26 seconds are left out ○. A packet must be due in 0.05 to 5 seconds ○.
 
 ## Not known
 Other sample rates, a lead shorter than 1 s, and groups with several members were not tried.

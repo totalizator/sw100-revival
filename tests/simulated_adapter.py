@@ -41,8 +41,10 @@ class Adapter(threading.Thread):
         steps=51,
         host="127.0.0.1",
         search="127.0.0.1",
+        slow_join=0,
     ):
         super().__init__(daemon=True)
+        self.slow_join = slow_join  # seconds between the invitation and the connection
         self.host, self.search = host, search  # its own address, and where it looks for a leader
         self.p, self.volume, self.clock_error, self.drop = ports, volume, clock_error, set(drop)
         self.greet, self.nvs, self.ignore_leave, self.die_after = greet, saved_group, ignore_leave, die_after
@@ -112,6 +114,7 @@ class Adapter(threading.Thread):
             return
         self.nvs = (uuid.UUID(d[1:37].decode()), d[37:].decode())
         self.joins += 1  # saved, also without power
+        time.sleep(self.slow_join)
 
     def find_master(self):
         self.ssdp_s.sendto(

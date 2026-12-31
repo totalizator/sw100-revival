@@ -85,6 +85,10 @@ FILES = {
     "/junk.wav": b"not audio" * 50,
     "/radio.pls": b"[playlist]\nNumberOfEntries=1\nTitle1=Test\nFile1=/a.wav\n",
     "/radio.m3u": b"#EXTM3U\n#EXTINF:-1,Test\nb.wav\n",
+    "/live.m3u8": b"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\na.ts\n",
+    "/done.m3u8": b"#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST\n",
+    "/live-qualities.m3u8": b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlive.m3u8\n",
+    "/done-qualities.m3u8": b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\ndone.m3u8\n",
     "/bad.m3u": b"file:///etc/passwd\n",
 }
 

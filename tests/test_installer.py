@@ -15,7 +15,7 @@ STUBS = {
     "journalctl": 'cat "$STUB/journal" 2>/dev/null',
     "ss": 'case "$*" in *":123"*) cat "$STUB/udp123" 2>/dev/null;; *) case "$*" in *":$(cat "$STUB/tcp" 2>/dev/null)") echo LISTEN;; esac;; esac; true',
     "pgrep": 'cat "$STUB/players" 2>/dev/null',
-    "timeout": '[ ! -e "$STUB/offline" ]',
+    "timeout": 'echo "timeout $*" >> "$STUB/calls"; [ ! -e "$STUB/offline" ]',
     "ufw": 'cat "$STUB/ufw" 2>/dev/null',
     "sleep": "true",
     "ffmpeg": "true",
@@ -78,7 +78,15 @@ class Installer(unittest.TestCase):
         self.run_it("install", tool=self.installed)
         self.run_it("remove", tool=self.installed)
         self.assertEqual(self.files(), [])
-        self.assertIn("disable --now sw100-revival", self.read(self.data + "/calls"))
+        calls = self.read(self.data + "/calls")
+        self.assertIn("disable --now sw100-revival", calls)
+        self.assertRegex(calls, r"(?s)disable --now.*free --ours --adapter 192\.0\.2\.10 --state \S+/var/lib/sw100-revival\n")
+
+    def test_remove_says_if_the_adapter_may_be_stuck(self):
+        self.run_it("install", *ALONE)
+        self.put("offline", "")
+        self.assertIn("free 192.0.2.10", self.run_it("remove", tool=self.installed))
+        self.assertEqual(self.files(), [])
 
     def test_mode_and_address_must_be_chosen(self):
         self.assertIn("MODE=standalone", self.run_it("install", ok=False))
@@ -129,6 +137,7 @@ class Installer(unittest.TestCase):
         self.run_it("config", EDITOR="ed", NEW="30")
         self.assertEqual(self.conf()["MAX_VOLUME"], "30")
         self.assertIn("1 to 100", self.run_it("config", EDITOR="ed", NEW="300", ok=False))
+        self.run_it("config", EDITOR="env NEW=30 ed", NEW="25")  # an editor with arguments
         self.assertEqual(self.conf()["MAX_VOLUME"], "30")
 
     def test_an_update_brings_new_settings(self):
@@ -162,6 +171,11 @@ class Installer(unittest.TestCase):
         self.run_it("install", *ALONE)
         self.put("active", "active\n")
         self.assertIn("sudo sw100-revival stop", self.run_it("free", ok=False))
+
+    def test_free_with_an_address_needs_no_installation(self):
+        self.assertIn("not installed", self.run_it("free", ok=False))
+        self.assertIn("ADAPTER_IP must be", self.run_it("free", "adapter", ok=False))
+        self.assertIn("does not answer at 127.0.0.1", self.run_it("free", "127.0.0.1", ok=False))
 
     def test_help_names_every_command(self):
         text, commands = self.run_it("help"), "find check install remove status logs config set free".split()
