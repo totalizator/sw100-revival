@@ -124,7 +124,7 @@ def find():
     for ip in found:
         try:
             info = Adapter(ip).info()
-            log(f"{ip}  {info['name']}, model {info['model']}, firmware {info['firmware']}")
+            log(f"{ip}  {info['name']}, firmware {info['firmware']}")
         except OSError:
             log(f"{ip}  (does not answer questions)")
     if not found:

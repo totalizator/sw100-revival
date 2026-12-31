@@ -59,6 +59,9 @@ class Stations:
     def has(self, url):
         return any(x["url"] == url for x in self.items)
 
+    def name(self, url):
+        return next((x["name"] for x in self.items if x["url"] == url), "")
+
     def pick(self, step=0):
         """The station played last (step 0), or the one after (1) or before it (-1). None if there are none."""
         if not self.items:

@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-let state = null, editing = false, drawn = "", known = "", busyUntil = {}, waiting = {}, polling = 0;
+let state = null, editing = false, drawn = "", known = "", offered = "", busyUntil = {}, waiting = {}, polling = 0;
 
 // ---------- talking to the program ----------
 async function call(method, what, body) {
@@ -93,7 +93,8 @@ function show(s) {
   }
   $("volume").disabled = $("mute").disabled = s.volume === null;
   $("mute").setAttribute("aria-pressed", s.mute);
-  $("stations").hidden = $("saving").hidden = s.mode !== "standalone";
+  $("stations").hidden = s.mode !== "standalone";
+  offer(s);
   if (s.stations && !editing) {
     stations();
     [...$("list").children].forEach((row, i) => row.firstChild.setAttribute("aria-current", s.stations[i].url === s.url));
@@ -120,12 +121,19 @@ function make(tag, text, set = {}) {
 function labelled(e, text) { e.setAttribute("aria-label", text); return e; }
 
 // ---------- stations ----------
+function offer(s) { // what is playing can be saved, if it isn't yet
+  const can = s.mode === "standalone" && !!s.url && !s.duration && !s.problem && s.playing !== "stopped" && !s.stations.some((x) => x.url === s.url);
+  if (offered !== s.url) { offered = s.url; $("save").reset(); }
+  const name = can ? s.station || new URL(s.url).hostname : "";
+  if ($("station").defaultValue !== name) $("station").defaultValue = name; // shown until the user types something else
+  $("save").hidden = !can;
+  if (s.stations) $("empty").hidden = can || s.stations.length > 0;
+}
 function stations(force) {
   const now = JSON.stringify([state.stations, editing]);
   if (now === drawn && !force) return;
   drawn = now;
   const parts = () => [...$("list").querySelectorAll("button, input")], old = document.activeElement, place = parts().indexOf(old);
-  $("empty").hidden = state.stations.length > 0;
   $("edit").hidden = !state.stations.length && !editing;
   $("edit").textContent = editing ? "Done" : "Edit";
   $("edit").setAttribute("aria-pressed", editing);
@@ -173,9 +181,12 @@ $("position").oninput = () => { busyUntil.position = Date.now() + 5000; $("time"
 $("position").onchange = async () => { await send("seek", { seconds: +$("position").value }); busyUntil.position = 0; };
 $("link").onsubmit = async (event) => {
   event.preventDefault();
-  const url = $("url").value.trim(), name = $("station").value.trim();
-  if (name && !state.stations.some((x) => x.url === url) && !(await change((l) => l.push({ name, url })))) return;
-  if (await send("link", { url, name })) $("link").reset();
+  if (await send("link", { url: $("url").value.trim() })) $("link").reset();
+};
+$("save").onsubmit = (event) => {
+  event.preventDefault();
+  const name = $("station").value.trim(), url = offered; // what the user sees, even if something else has just started
+  if (name) change((l) => l.push({ name, url }));
 };
 document.addEventListener("visibilitychange", poll);
 setInterval(poll, 1000);

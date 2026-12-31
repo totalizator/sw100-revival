@@ -80,11 +80,13 @@ class Source:
         self.listener = asyncio.create_task(self.listen())
 
     async def listen(self):
-        """ffmpeg's messages: titles, and errors for the log."""
+        """ffmpeg's messages: titles, the station's own name, and errors for the log."""
         while line := (await self.proc.stderr.readline()).decode("utf-8", "replace").rstrip():
             m = re.search(r"Metadata update for StreamTitle: (.*)", line)
             if m:
                 self.titles.append((self.total + len(self.proc.stdout._buffer), m[1].strip()))
+            elif not self.track.title and (m := re.match(r"\[info\] +icy-name *: (.*)", line)):
+                self.track.title = m[1].strip()[:100]
             elif "[error]" in line or "[fatal]" in line:
                 print(line, file=sys.stderr, flush=True)
 

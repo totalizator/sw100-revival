@@ -32,6 +32,7 @@
   background: var(--light);
   transition: background-color .5s;
   accent-color: var(--ink);
+  -webkit-tap-highlight-color: transparent; /* else phones flash a box around what is touched */
 }
 @media (prefers-color-scheme: dark) { :root { --page: #0e100d; --ink: #eef1ea; --soft: #a2a89c; --line: #2b2f28; --unlit: #222721; } }
 @supports (transition-timing-function: linear(0, 1)) { :root { --spring: linear(0, .5 12%, .94 26%, 1.09 38%, 1.06 52%, .99 72%, 1); } }
@@ -184,7 +185,7 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
 main { display: flex; flex-direction: column; min-height: 100vh; }
 #more { flex: 1; display: grid; align-content: start; gap: 2.75rem; padding: 1.75rem var(--edge) 3rem; background: var(--page); }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
-#edit, #link button { background: var(--unlit); }
+#edit, form button { background: var(--unlit); }
 #edit[aria-pressed="true"] { color: var(--page); background: var(--ink); }
 #list { list-style: none; position: relative; isolation: isolate; margin-top: .5rem; margin-bottom: .5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); column-gap: 1.5rem; counter-reset: preset; }
 #list li { counter-increment: preset; border-block-end: 1px solid var(--line); display: flex; align-items: center; }
@@ -207,13 +208,10 @@ main { display: flex; flex-direction: column; min-height: 100vh; }
 #list.editing button { flex: none; width: 2.75rem; padding: 0; font-size: 1.25rem; background: var(--unlit); }
 
 #more input { width: 100%; padding: 0 .75rem; border: 1px solid var(--soft); border-radius: .75rem; background: transparent; }
-#link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: end; margin-block-start: .75rem; }
-#link label { color: var(--soft); }
-#link input { color: var(--ink); }
+form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: end; margin-top: .75rem; }
+form label { color: var(--soft); }
+form input { color: var(--ink); }
 ::placeholder { color: var(--soft); opacity: 1; }
-/* The name is only asked for once there is an address (without :has() always) */
-#saving { grid-row: 2; grid-column: 1 / -1; }
-#link:has(#url:placeholder-shown) #saving { display: none; }
 
 summary { cursor: pointer; min-height: 2.75rem; }
 summary h2 { display: inline; }

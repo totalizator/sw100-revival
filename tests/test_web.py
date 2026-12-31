@@ -90,6 +90,13 @@ class Commands(Web):
         with open(self.path, encoding="utf-8") as f:
             self.assertEqual(len(json.load(f)["stations"]), 2)
 
+    def test_saved_while_playing(self):
+        """Next and previous go on from the station that was just saved."""
+        self.post("link", url=self.url + "/long.wav")
+        self.save(("One", "/a.wav"), ("Two", "/b.wav"), ("Three", "/long.wav"))
+        self.assertEqual(self.state()["station"], "Three")
+        self.assertEqual(self.post("previous")[1]["title"], "Two")
+
     def test_two_pages_do_not_overwrite_each_other(self):
         old = self.state()["revision"]
         self.save(("One", "/a.wav"))
@@ -169,9 +176,10 @@ class Titles(Web):
         radio = subprocess.Popen([sys.executable, os.path.join(ROOT, "tests", "radio.py"), mp3, str(port)], stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: (radio.kill(), radio.wait()))
         time.sleep(1)
-        self.post("link", url=f"http://127.0.0.1:{port}/", name="My station")
+        self.post("link", url=f"http://127.0.0.1:{port}/")
         self.until(lambda: self.state()["title"] == "Tester - First Song")
-        self.assertEqual((self.state()["subtitle"], self.state()["duration"]), ("My station", None))
+        s = self.state()
+        self.assertEqual((s["subtitle"], s["station"], s["duration"]), ("Test Radio", "Test Radio", None))  # the name it sends
         self.until(lambda: self.state()["title"] == "Tester - Second Song")
         self.do(self.sp.set_track(Track()))
 

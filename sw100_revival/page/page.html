@@ -44,14 +44,17 @@
   <div id="more">
     <section id="stations" hidden>
       <div class="heading"><h2>Stations</h2><button id="edit" type="button" aria-pressed="false">Edit</button></div>
+      <form id="save" hidden>
+        <label>Save what is playing as <input id="station" required maxlength="100" autocomplete="off"></label>
+        <button type="submit">Save</button>
+      </form>
       <ul id="list"></ul>
-      <p id="empty" hidden>No stations yet. Play a link below and save it here.</p>
+      <p id="empty" hidden>No stations yet. Play a link below, then save it here.</p>
     </section>
     <section>
       <h2>Play a link</h2>
       <form id="link">
         <label>Address <input id="url" type="url" required maxlength="2000" placeholder="https://" autocomplete="off"></label>
-        <label id="saving" hidden>Name, to save it as a station (optional) <input id="station" maxlength="100" autocomplete="off"></label>
         <button type="submit">Play</button>
       </form>
     </section>

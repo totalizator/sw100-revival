@@ -79,11 +79,13 @@ class StandaloneControl:
     def state(self):
         p, t = self.player, self.player.track
         song = p.source.title() if p.source else ""
-        name = t.title or t.uri
+        station = self.stations.name(t.uri) or t.title
+        name = station or t.uri
         return {
             "playing": {PLAYING: "playing", STARTING: "starting", PAUSED: "paused"}.get(p.state, "stopped"),
             "title": song or name,
             "subtitle": name if song else "",
+            "station": station,
             "url": t.uri,
             "position": round(p.position(), 1) if t.duration else None,
             "duration": t.duration or None,
@@ -121,8 +123,7 @@ class StandaloneControl:
 
     async def link(self, body):
         url, name = link(body)
-        saved = next((x["name"] for x in self.stations.items if x["url"] == url), "")
-        await self.player.switch(Track(url, saved or name))
+        await self.player.switch(Track(url, self.stations.name(url) or name))
 
     async def save_stations(self, body):
         if body.get("revision") != self.stations.revision:
@@ -133,6 +134,8 @@ class StandaloneControl:
             raise Failed("bad list of stations")
         except ValueError as e:
             raise Failed(str(e))
+        if self.stations.has(self.player.track.uri):  # saved while it plays: next and previous go on from here
+            self.stations.played(self.player.track.uri)
 
 
 class LyrionControl:
