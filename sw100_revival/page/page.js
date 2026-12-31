@@ -34,7 +34,14 @@ async function poll() {
       const data = await call("GET", "state");
       if (mine === polling) { show(data); if (lost) say(""); lost = false; }
     } catch (e) {
-      if (mine === polling) { say(e.message); lost = true; }
+      if (mine !== polling) return;
+      lost = true;
+      say(e.message);
+      put("connection", "No answer"); // what the page shows is old now: no green, no moving waves
+      $("connection").dataset.state = "lost";
+      $("player").dataset.playing = "stopped";
+      put("toggle", "Play");
+      light("wrong");
     }
   }
 }
