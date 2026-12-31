@@ -1,5 +1,7 @@
 # sw100-revival
 
+<img src="docs/adapter.svg" alt="Drawing of the SW100M adapter, with sound waves on both sides" width="100%">
+
 The Philips SW100M connects an amplifier to your Wi-Fi, but it was locked to Spotify: it can't play anything else. Since then, Spotify has [ended support for some older devices](https://support.spotify.com/article/connect-no-longer-supported/). If yours has gone silent, even though the app still shows the song playing, the hardware is probably fine. It's just considered obsolete.
 
 This project gets it playing again: your own music and internet radio, either on its own or as a player in Lyrion Music Server. You don't have to open it, and it keeps its original firmware.
@@ -19,8 +21,6 @@ Or pick it in Lyrion, like any other player:
 <img src="docs/lyrion-phone.png" alt="Choosing the SW100M in Lyrion on a phone" width="24%">
 <img src="docs/lyrion-desktop.png" alt="Choosing the SW100M in Lyrion on a computer" width="72%">
 </p>
-
-<!-- A photo of the adapter will come here: docs/adapter.jpg -->
 
 ## Will it work with mine?
 
@@ -128,6 +128,8 @@ To run it without installing: `sudo python3 -m sw100_revival --help`.
 `bash tests/run_all.sh` runs the tests. They need no adapter and send nothing into your network. For more of them, `bash tests/lyrion_server.sh start` sets up a throwaway Lyrion server in Docker.
 
 ## Licence
+Made by totalizator, together with [Claude](https://claude.com/claude-code).
+
 Copyright 2026 totalizator. GPL version 2, see `LICENSE`. The volume table in `slimproto.py` comes from Lyrion Music Server: copyright 2001-2024 Logitech, 2024 Lyrion Community. The album covers in the screenshots have their own licences, see [credits](docs/CREDITS.md).
 
 This is an unofficial hobby project, not affiliated with or endorsed by Philips, Frontier Silicon, Spotify or the Lyrion community. Their names are only here to say what it works with.
