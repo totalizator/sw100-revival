@@ -59,7 +59,7 @@ class Adapter(threading.Thread):
             lock_after,
             False,
             0,
-            None,
+            set(),
             0,
         )  # the real one needs about 17 s
         self.timeline = []
@@ -249,7 +249,7 @@ class Adapter(threading.Thread):
                         self.muted = int(body)
                     if ch == "a":  # letter, then a decimal number
                         if re.fullmatch(r"[FA]\d{1,5}", body):
-                            self.flushed = int(body[1:])
+                            self.flushed.add(int(body[1:]))
                         else:
                             self.errors.append(f"bad audio command {body}")
                     if ch in "lf" and not self.ignore_leave:
@@ -277,7 +277,7 @@ class Adapter(threading.Thread):
         if kind != 2 or not ch or (len(d) - 24) // (2 * ch) != frames or len(d) > 1400:
             self.errors.append("bad audio packet")
             return expect
-        if self.flushed is None or (not self.pcm and seq != self.flushed):
+        if not self.pcm and seq not in self.flushed:  # all of them: the next one may already be here, if we are slow
             self.unflushed += 1  # no new-stream marker for the output
         if not self.locked:
             self.early += 1  # received, but it would stay silent

@@ -1,9 +1,9 @@
 """Starts the player.
 
-python3 -m sw100_revival find                               look for the adapter in this network
-python3 -m sw100_revival standalone --adapter 192.0.2.10    play from the web page and from DLNA apps
-python3 -m sw100_revival lyrion --adapter 192.0.2.10        be a player in Lyrion Music Server
-python3 -m sw100_revival free --adapter 192.0.2.10          end a group that the adapter is stuck in
+python3 -m sw100_revival find                                    look for the adapter in this network
+python3 -m sw100_revival standalone --adapter YOUR_ADAPTER_IP    play from the web page and from DLNA apps
+python3 -m sw100_revival lyrion --adapter YOUR_ADAPTER_IP        be a player in Lyrion Music Server
+python3 -m sw100_revival free --adapter YOUR_ADAPTER_IP          end a group that the adapter is stuck in
 """
 
 import argparse

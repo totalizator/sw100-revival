@@ -26,15 +26,15 @@ Everyday use
   config                     Edit the settings, then restart the program.
   set NAME=value ...         Change single settings, then restart the program.
   free [ADDRESS]             End a group that the adapter is stuck in, whoever made it. With an address, this
-                             also works without an installation: sudo bash installer/sw100-revival free 192.0.2.10
+                             also works without an installation: sudo bash installer/sw100-revival free YOUR_ADAPTER_IP
   help                       This text.
 
 Settings (explained in $CONF)
   MODE  ADAPTER_IP  NAME  WEB  WEB_PORT  LYRION_HOST  MAX_VOLUME  IDLE_SECONDS
 
-Examples (192.0.2.10 stands for the address of your adapter, 192.0.2.20 for the Lyrion server)
-  sudo bash installer/sw100-revival install MODE=standalone ADAPTER_IP=192.0.2.10 WEB=yes
-  sudo bash installer/sw100-revival install MODE=lyrion ADAPTER_IP=192.0.2.10 LYRION_HOST=192.0.2.20
+Examples
+  sudo bash installer/sw100-revival install MODE=standalone ADAPTER_IP=YOUR_ADAPTER_IP WEB=yes
+  sudo bash installer/sw100-revival install MODE=lyrion ADAPTER_IP=YOUR_ADAPTER_IP LYRION_HOST=YOUR_LYRION_IP
   sudo sw100-revival set MAX_VOLUME=50
 
 No sound? See "If something is wrong" in README.md.
