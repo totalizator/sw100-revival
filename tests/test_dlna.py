@@ -146,7 +146,7 @@ class Control(Dlna):
         self.assertEqual(self.state(), "PAUSED_PLAYBACK")
         n, at = len(self.a.pcm), self.pl.position()
         self.assertTrue(0.8 < at < 1.8, at)
-        self.assertEqual(self.a.commands[-1][0], "a")
+        self.assertEqual([c for c, _ in self.a.commands if c in "ap"][-2:], ["a", "p"])
         time.sleep(0.6)
         self.assertLessEqual(len(self.a.pcm) - n, 1)
         self.assertEqual(self.pl.position(), at)
@@ -318,12 +318,12 @@ class Remembered(Dlna):
         super().setUp()
         self.addCleanup(lambda: os.path.exists(self.STATE) and os.remove(self.STATE))
 
-    def test_volume_is_remembered_but_never_starts_loud(self):
+    def test_volume_is_remembered(self):
         self.load("/a.wav")
         self.play()
         self.until_is("PLAYING")
         time.sleep(0.2)
-        self.assertEqual(self.a.volume_at_first_packet, 22 * 65535 // 100)
+        self.assertEqual(self.a.volume_at_first_packet, 95 * 55 * 65535 // 10000)
         self.soap("RenderingControl", "SetVolume", InstanceID=0, Channel="Master", DesiredVolume=22)
         with open(self.STATE) as f:
             self.assertEqual(f.read(), '{"volume": 22}')

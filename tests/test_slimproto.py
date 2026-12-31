@@ -242,6 +242,7 @@ class LostInPause(Case):
         self.until(lambda: self.sp.linked() and self.sp.srv is not first)
         time.sleep(0.5)
         self.assertEqual((len(self.heard()), self.sp.running), (n, False))
+        self.assertEqual([c for c, _ in self.a.commands if c in "pu"][-1], "p")  # its light blinks again
         self.a.press("B")
         self.until(lambda: got == ["B"])
         self.cmd("u")

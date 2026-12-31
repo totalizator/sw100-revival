@@ -84,6 +84,8 @@ class Output:
         if (state, status) != (self.state, self.status):
             self.log("state:", state, "" if status == "OK" else status)
         self.state, self.status = state, status
+        if self.linked():
+            self.srv.pause(state == PAUSED)
         self.keep_or_release()
         self.changed()
 
@@ -144,6 +146,7 @@ class Output:
             self.volume = min(FIRST_VOLUME, self.percent(srv.client["V"]))
         self.send_volume()
         srv.send("m", int(self.mute))
+        srv.pause(self.state == PAUSED)
 
     async def _check_free(self):
         """Never take an adapter away from another program: it would only take it back."""

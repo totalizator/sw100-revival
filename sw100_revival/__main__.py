@@ -26,7 +26,6 @@ from .tracks import TrackPlayer
 from .web import LyrionControl, Page, StandaloneControl
 from .webserver import WebServer
 
-SAVED_VOLUME = 40  # percent; a remembered volume above this starts here instead
 
 
 def log(*x):
@@ -40,7 +39,7 @@ class SavedVolume:
         self.path, self.player = path, player
         try:
             with open(path, encoding="utf-8") as f:
-                player.volume = max(0, min(SAVED_VOLUME, int(json.load(f)["volume"])))
+                player.volume = max(0, min(100, int(json.load(f)["volume"])))
         except (OSError, TypeError, ValueError, KeyError):
             pass  # nothing remembered
         self.saved = player.volume

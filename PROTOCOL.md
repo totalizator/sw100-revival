@@ -38,7 +38,7 @@ A message is one letter, one character with the code 64 + length, then the text.
 | `R` | | Send packets again: first number in the upper 16 bits, last in the lower 16 |
 | `D` | | Probably "clock is locked" (guess) |
 | | `c` | Number of this member, 0 to 3 |
-| | `u`, `p` ○ | Go on, pause |
+| | `u`, `p` | Go on, pause. With `p` the adapter's light blinks, until `u`. The sound itself is stopped with `a` |
 | | `s` | Stop |
 | | `a` | Sound command. `F` and a packet number: forget what was not played yet; the next stream starts with this packet. **Without it, the first stream stays silent** |
 | | `l` | Leave the group. The adapter forgets it and closes the connection |

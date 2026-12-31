@@ -74,6 +74,21 @@ class Holding(Player):
         self.assertFalse(self.sp.linked() or self.sp.connecting)
 
 
+class Light(Player):
+    def test_blinks_during_a_pause(self):
+        """The adapter is told about a pause, and about its end before the next sound."""
+        told = lambda: [c for c, _ in self.a.commands if c in "pu"][1:]  # the first u is part of the greeting
+        self.play("/long.wav")
+        self.assertEqual(told(), [])
+        self.do(self.sp.pause())
+        self.until(lambda: told() == ["p"])
+        self.do(self.sp.play())
+        self.until(lambda: told() == ["p", "u"])
+        self.do(self.sp.pause())
+        self.do(self.sp.stop())
+        self.until(lambda: told() == ["p", "u", "p", "u"])
+
+
 class LostInPause(Player):
     ADAPTER = {"lose_after": 1.8}
 

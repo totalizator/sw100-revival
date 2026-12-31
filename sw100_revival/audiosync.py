@@ -160,7 +160,7 @@ class Server:
         self.client = {}  # what the adapter reported last, by letter
         self.sent = collections.OrderedDict()  # the last packets, in case the adapter asks for them again
         self.writer = self.announcer = None
-        self.closing = self.joined = self.left = False
+        self.closing = self.joined = self.left = self.paused = False
         self.seq, self.start, self.frames, self.t0 = 0, 0, 0, 0.0
         self.stage = "starting"
         self.connected, self.greeted, self.synced, self.gone = (asyncio.Event() for _ in range(4))
@@ -362,6 +362,7 @@ class Server:
     # --- sound: one timeline per stream; the packet numbers go on for the whole session
     async def begin(self):
         """Start a new timeline. The first push() is heard LEAD seconds after this returns."""
+        self.pause(False)
         self.silence()
         await asyncio.sleep(FLUSH_WAIT)
         self.start = packet_time(int(clock() * 1e6) + LEAD_US)
@@ -370,6 +371,12 @@ class Server:
     def silence(self):
         """Drop everything the adapter has not played yet."""
         self.send("a", f"F{self.seq & 0xFFFF}")
+
+    def pause(self, on):
+        """Only for the adapter's light, which blinks during a pause. silence() is what stops the sound."""
+        if on != self.paused:
+            self.paused = on
+            self.send(*("p",) if on else ("u", 0))
 
     def behind(self):
         """Seconds by which the next packet is late; negative: early."""
