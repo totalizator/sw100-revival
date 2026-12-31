@@ -33,7 +33,7 @@ class Stations:
                 raise ValueError(f"bad station: {name or url!r}")
             out.append({"name": name, "url": url})
         if len(out) > MAX_STATIONS or len({x["url"] for x in out}) != len(out):
-            raise ValueError("too many stations, or the same address twice")
+            raise ValueError(f"more than {MAX_STATIONS} stations, or the same address twice")
         return out
 
     def replace(self, items):

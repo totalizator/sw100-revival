@@ -39,6 +39,7 @@ async function poll() {
   }
 }
 let lost = false;
+const hint = $("result").textContent;
 function say(text) { $("message").textContent = text; $("message").hidden = !text; }
 function sentence(t) { return t ? t[0].toUpperCase() + t.slice(1) + (/[.?!]$/.test(t) ? "" : ".") : ""; }
 
@@ -134,7 +135,8 @@ function stations(force) {
   if (now === drawn && !force) return;
   drawn = now;
   const parts = () => [...$("list").querySelectorAll("button, input")], old = document.activeElement, place = parts().indexOf(old);
-  $("edit").hidden = !state.stations.length && !editing;
+  $("files").hidden = !editing;
+  $("export").disabled = !state.stations.length;
   $("edit").textContent = editing ? "Done" : "Edit";
   $("edit").setAttribute("aria-pressed", editing);
   $("list").className = editing ? "editing" : "";
@@ -158,6 +160,16 @@ function stations(force) {
   // Keep the keyboard focus: on the same button of the same station, or else in the same place
   if (place >= 0) (parts().find((x) => old.type === "button" && x.getAttribute("aria-label") === old.getAttribute("aria-label")) || parts()[place])?.focus();
 }
+function playlist(text) { // M3U: a line with the name, then a line with the address
+  const list = [];
+  let name = "";
+  for (const line of text.split(/[\r\n]+/).map((x) => x.trim())) {
+    if (/^#EXTINF:/i.test(line)) name = line.replace(/"[^"]*"/g, "").replace(/^[^,]*,?/, "").trim(); // some lists have "a, b" in front of it
+    else if (/^https?:\/\/[^/]/i.test(line)) { list.push({ name: (name || line.split("/")[2]).slice(0, 100), url: line }); name = ""; }
+    else if (line && line[0] !== "#") name = "";
+  }
+  return list;
+}
 async function change(how) {
   const list = state.stations.map((x) => ({ ...x }));
   how(list);
@@ -171,7 +183,25 @@ $("toggle").onclick = () => send(state && (state.playing === "playing" || state.
 $("next").onclick = () => send("next");
 $("previous").onclick = () => send("previous");
 $("mute").onclick = () => send("mute", { on: !(state && state.mute) });
-$("edit").onclick = () => { editing = !editing; stations(true); };
+$("edit").onclick = () => { editing = !editing; put("result", hint); stations(true); };
+$("export").onclick = () => {
+  const text = "#EXTM3U\n" + state.stations.map((x) => `#EXTINF:-1,${x.name}\n${x.url}\n`).join("");
+  const a = make("a", null, { href: URL.createObjectURL(new Blob([text], { type: "audio/x-mpegurl" })), download: "stations.m3u" });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
+$("import").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  const found = file.size < 1e6 ? playlist(await file.text()) : [];
+  $("file").value = ""; // so that the same file can be chosen again
+  const urls = new Set(state.stations.map((x) => x.url)), fresh = found.filter((x) => !urls.has(x.url) && urls.add(x.url));
+  if (fresh.length && !(await change((l) => l.push(...fresh)))) return put("result", "Nothing was imported.");
+  const known = found.length - fresh.length;
+  put("result", !found.length ? "No stations found in this file. It must be an M3U playlist with web addresses."
+    : `${fresh.length} added` + (known ? `, ${known} already in the list.` : "."));
+};
 $("volume").oninput = () => {
   busyUntil.volume = Date.now() + 1500;
   $("percent").textContent = $("volume").value + "%";

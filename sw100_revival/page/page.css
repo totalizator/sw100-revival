@@ -185,7 +185,8 @@ input[type="range"]:disabled { opacity: .35; cursor: default; }
 main { display: flex; flex-direction: column; min-height: 100vh; }
 #more { flex: 1; display: grid; align-content: start; gap: 2.75rem; padding: 1.75rem var(--edge) 3rem; background: var(--page); }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
-#edit, form button { background: var(--unlit); }
+#files { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: .75rem; }
+#edit, #files button, form button { background: var(--unlit); }
 #edit[aria-pressed="true"] { color: var(--page); background: var(--ink); }
 #list { list-style: none; position: relative; isolation: isolate; margin-top: .5rem; margin-bottom: .5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); column-gap: 1.5rem; counter-reset: preset; }
 #list li { counter-increment: preset; border-block-end: 1px solid var(--line); display: flex; align-items: center; }
@@ -216,7 +217,7 @@ form input { color: var(--ink); }
 summary { cursor: pointer; min-height: 2.75rem; }
 summary h2 { display: inline; }
 dl { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: .35rem 1.5rem; margin-top: .75rem; margin-bottom: 1rem; }
-dt, #empty, details p { color: var(--soft); }
+dt, #empty, #result, details p { color: var(--soft); }
 
 /* ---------- phones and tablets: controls fixed at the thumb ---------- */
 #player { --dock-page: var(--light); --dock-ink: var(--on-light); --focus: var(--on-light); }

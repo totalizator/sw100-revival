@@ -60,6 +60,8 @@ Give the adapter a fixed address in your router, so that it is still found after
 2. Wait about 20 seconds. The adapter needs that time after each start, to set its clock.
 3. Play something: on the web page (the installer shows its address), in a DLNA app, or in Lyrion, where the adapter appears as the player "SW100M".
 
+To save a station, play its link and press Save. "Edit" lets you rename, sort, delete, export and import stations, as an M3U playlist file.
+
 The buttons on the adapter work too: play/pause, previous, next and volume. Without Lyrion, next and previous change the station.
 
 The web page has no password, so everybody in your network can use it. It works in browsers from about 2021 on.
