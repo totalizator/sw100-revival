@@ -4,18 +4,23 @@ Brings a silent Philips SW100M Spotify adapter back to life on its original firm
 
 > **Not released yet.** It plays on a real SW100M, both on its own and with Lyrion Music Server. The first release follows soon.
 
-<!-- Real captures only, no mock-ups. Replace each placeholder with the picture named in it. -->
-| On the phone | In the browser |
-|---|---|
-| *Screenshot to come: `docs/web-phone.png`* | *Screenshot to come: `docs/web-desktop.png`* |
+**The web page, on a phone and in a browser**
 
-**With Lyrion Music Server**
+<p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/web-phone-dark.png"><img src="docs/web-phone.png" alt="The web page on a phone: a radio station is playing, with song title, saved stations, play buttons and volume" width="24%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/web-desktop-dark.png"><img src="docs/web-desktop.png" alt="The same page in a desktop browser" width="72%"></picture>
+</p>
 
-| On the phone | In the browser |
-|---|---|
-| *Screenshot to come: `docs/lyrion-phone.png`* | *Screenshot to come: `docs/lyrion-desktop.png`* |
+**As a player in Lyrion Music Server**
 
-*Photo to come: `docs/adapter.jpg`*
+<p>
+<img src="docs/lyrion-phone.png" alt="Lyrion's web player on a phone, playing an album on the SW100M" width="24%">
+<img src="docs/lyrion-desktop.png" alt="Lyrion's web player in a desktop browser, with the SW100M as the chosen player" width="72%">
+</p>
+
+<sub>Real screenshots, taken with the simulated adapter from the tests. Lyrion is shown with the [Material Skin](https://github.com/CDrummond/lms-material). [Credits for the album covers](docs/CREDITS.md).</sub>
+
+<!-- A photo of the adapter will come here: docs/adapter.jpg -->
 
 ## Which devices?
 
