@@ -1,0 +1,28 @@
+# Installed as /etc/systemd/system/sw100-revival.service. Settings belong in /etc/sw100-revival.conf, not here.
+[Unit]
+Description=Music player for the SW100M adapter
+Wants=network-online.target
+After=network-online.target time-sync.target lyrionmusicserver.service logitechmediaserver.service
+
+[Service]
+EnvironmentFile=/etc/sw100-revival.conf
+WorkingDirectory=/opt/sw100-revival
+ExecStart=/usr/bin/python3 -u -m sw100_revival ${MODE} --adapter ${ADAPTER_IP} --name ${NAME} --web ${WEB} --port ${WEB_PORT} --lyrion ${LYRION_HOST} --max-volume ${MAX_VOLUME} --idle ${IDLE_SECONDS} --state /var/lib/sw100-revival
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+
+# An own temporary user; the only extra right is opening ports below 1024 (the adapter needs UDP 123)
+DynamicUser=yes
+StateDirectory=sw100-revival
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+MemoryMax=400M
+
+[Install]
+WantedBy=multi-user.target

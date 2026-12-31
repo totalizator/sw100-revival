@@ -1,0 +1,232 @@
+#!/bin/bash
+# Installs and manages sw100-revival as a service. "sw100-revival help" explains everything.
+set -u
+N=sw100-revival
+R=${SW100_ROOT:-} # only for tests: put everything below this folder
+APP=$R/opt/$N CONF=$R/etc/$N.conf UNIT=$R/etc/systemd/system/$N.service CMD=$R/usr/local/bin/$N
+KEYS="MODE ADAPTER_IP NAME WEB WEB_PORT LYRION_HOST MAX_VOLUME IDLE_SECONDS" # all settings; each needs a rule in valid()
+SOURCE=$(dirname "$(dirname "$(readlink -f "$0")")")                         # the folder with this copy of the program
+
+usage() {
+  cat <<EOF
+sw100-revival plays your own music on an SW100M adapter.
+
+Usage: sw100-revival COMMAND
+
+Install and update
+  find                       Look for the adapter in this network and show its address.
+  check [NAME=value ...]     Test whether everything needed is there. Changes nothing.
+  install [NAME=value ...]   Install, or update an existing installation. Keeps your settings.
+  remove                     Stop and delete everything that "install" created.
+
+Everyday use
+  status                     Is it running, and with which settings?
+  logs                       Show the log and follow it. Ctrl+C ends it.
+  restart | stop | start     stop gives the adapter back to Spotify Connect, until the next restart of the machine.
+  config                     Edit the settings, then restart the program.
+  set NAME=value ...         Change single settings, then restart the program.
+  free                       End a group that the adapter is stuck in, whoever made it.
+  help                       This text.
+
+Settings (explained in $CONF)
+  MODE  ADAPTER_IP  NAME  WEB  WEB_PORT  LYRION_HOST  MAX_VOLUME  IDLE_SECONDS
+
+Examples (192.0.2.10 stands for the address of your adapter, 192.0.2.20 for the Lyrion server)
+  sudo bash installer/sw100-revival install MODE=standalone ADAPTER_IP=192.0.2.10 WEB=yes
+  sudo bash installer/sw100-revival install MODE=lyrion ADAPTER_IP=192.0.2.10 LYRION_HOST=192.0.2.20
+  sudo sw100-revival set MAX_VOLUME=50
+
+No sound? See "If something is wrong" in README.md.
+EOF
+}
+die() { echo "Error: $*" >&2; exit 1; }
+need_root() { [ -n "$R" ] || [ "$(id -u)" = 0 ] || die "this needs administrator rights. Put sudo in front: sudo $0 $1"; }
+installed() { [ -f "$CONF" ] || die "not installed yet. First: sudo bash installer/$N install"; }
+
+# --- settings ---
+get() { sed -n "s/^$1=//p" "$2" | tail -1 | sed 's/[[:space:]]*$//; s/^"\(.*\)"$/\1/'; }
+
+number() { [[ $1 =~ ^[0-9]{1,6}$ ]] && [ "$((10#$1))" -ge "$2" ] && [ "$((10#$1))" -le "$3" ]; }
+
+valid() { # NAME=value
+  local k=${1%%=*} v=${1#*=}
+  [[ $1 == *=* ]] || die "'$1' is not in the form NAME=value"
+  case $k in
+    MODE) [[ $v =~ ^(standalone|lyrion)$ ]] || die "choose where the music comes from: MODE=standalone (web page and DLNA apps) or MODE=lyrion" ;;
+    ADAPTER_IP) [[ $v =~ ^[0-9]+(\.[0-9]+){3}$ ]] || die "ADAPTER_IP must be the address of the adapter, like 192.0.2.10. This shows it: bash $0 find" ;;
+    NAME) [[ $v =~ ^[A-Za-z0-9][A-Za-z0-9\ ._-]{0,39}$ ]] || die "NAME can have up to 40 letters, digits, spaces and . _ - and starts with a letter or digit" ;;
+    WEB) [[ $v =~ ^(yes|no)$ ]] || die "WEB must be yes or no, not '$v'" ;;
+    WEB_PORT) number "$v" 1024 65535 && [ "$((10#$v))" != 10003 ] || die "WEB_PORT must be 1024 to 65535 and not 10003, not '$v'" ;;
+    LYRION_HOST) [[ $v =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || die "LYRION_HOST must be an address or a host name, not '$v'" ;;
+    MAX_VOLUME) number "$v" 1 100 || die "MAX_VOLUME must be 1 to 100, not '$v'" ;;
+    IDLE_SECONDS) number "$v" 10 999999 || die "IDLE_SECONDS must be 10 to 999999, not '$v'" ;;
+    *) die "unknown setting '$k'. Known: $KEYS" ;;
+  esac
+}
+
+put() { # FILE NAME=value ...
+  local f=$1 x k
+  shift
+  for x in "$@"; do
+    k=${x%%=*}
+    if grep -q "^$k=" "$f"; then sed -i "s|^$k=.*|$x|" "$f"; else echo "$x" >>"$f"; fi
+  done
+}
+
+valid_file() { # also tidies stray spaces
+  local k
+  for k in $KEYS; do valid "$k=$(get "$k" "$1")"; done
+  for k in $KEYS; do put "$1" "$k=$(get "$k" "$1")"; done
+}
+
+draft() { # the current settings in a temporary file $T, plus those that are new in this version
+  local new=$SOURCE/installer/$N.conf k
+  [ -f "$new" ] || die "missing file $new"
+  T=$(mktemp) && trap 'rm -f "$T"' EXIT
+  if [ -f "$CONF" ]; then cat "$CONF" >"$T"; else cat "$new" >"$T"; fi
+  for k in $KEYS; do
+    grep -q "^$k=" "$T" && continue
+    [ -z "$(tail -c1 "$T")" ] || echo >>"$T"
+    echo "$k=$(get "$k" "$new")" >>"$T"
+  done
+}
+
+settings() { # the settings that an install would use, checked
+  local x
+  for x in "$@"; do valid "$x"; done
+  draft
+  put "$T" "$@"
+  valid_file "$T"
+}
+
+# --- checks ---
+answers() { timeout 4 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$1" "$2" 2>/dev/null; }
+
+check() { # uses the settings in $T; changes nothing
+  local bad=0 f pid main web="" mode adapter lyrion port
+  mode=$(get MODE "$T") adapter=$(get ADAPTER_IP "$T") lyrion=$(get LYRION_HOST "$T") port=$(get WEB_PORT "$T")
+  [ "$mode$(get WEB "$T")" = lyrionno ] || web=$port # DLNA uses this port too
+  ok() { echo "  ok       $*"; }
+  no() { echo "  MISSING  $*"; bad=1; }
+  note() { echo "  note     $*"; }
+  echo "Checking this machine:"
+  for f in sw100_revival/__main__.py sw100_revival/page/page.html installer/$N.service README.md LICENSE; do
+    [ -f "$SOURCE/$f" ] || no "file $f"
+  done
+  if command -v systemctl >/dev/null; then ok "systemd"; else no "systemd"; fi
+  if /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then ok "Python"; else no "Python 3.10 or newer"; fi
+  if command -v ffmpeg >/dev/null; then ok "ffmpeg"; else no "ffmpeg. On Debian and Ubuntu: sudo apt install ffmpeg"; fi
+  if [ "$mode" = lyrion ]; then
+    if answers "$lyrion" 3483; then ok "Lyrion answers at $lyrion"; else no "a Lyrion server at $lyrion (port 3483). Other address: LYRION_HOST=..."; fi
+  fi
+  main=$(systemctl show -p MainPID --value $N 2>/dev/null)
+  for pid in $(pgrep -f 'python3? .*(sw100_revival (standalone|lyrion)|(lyrion|dlna)_player\.py)'); do
+    [ "$pid" = "${main:-0}" ] || no "a free adapter: another player for it runs here (process $pid). Only one can control it, so stop that one first"
+  done
+  if [ "${main:-0}" = 0 ]; then
+    if [ -z "$(ss -Hlun 'sport = :123')" ]; then ok "UDP port 123 is free"; else no "UDP port 123: another program uses it, probably a time server"; fi
+    for f in 10003 $web; do
+      if [ -z "$(ss -Hltn "sport = :$f")" ]; then ok "TCP port $f is free"; else no "TCP port $f: another program uses it"; fi
+    done
+  else
+    ok "already installed and running (process $main)"
+  fi
+  if answers "$adapter" 80; then ok "the adapter answers at $adapter"; else note "the adapter does not answer at $adapter. No power, or another address?"; fi
+  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
+    note "the ufw firewall is on. The adapter must be able to reach this machine:"
+    for f in 123/udp 1900/udp 10003/tcp; do echo "             sudo ufw allow from $adapter to any port ${f%/*} proto ${f#*/}"; done
+    [ -z "$web" ] || echo "           Your phone must reach TCP port $web, and UDP port 1900 for DLNA apps."
+  fi
+  return $bad
+}
+
+# --- commands ---
+install_it() {
+  need_root install
+  settings "$@"
+  check || die "please fix what is marked MISSING. Nothing was installed."
+  echo "Installing:"
+  if [ "$SOURCE" != "$(readlink -f "$APP")" ]; then
+    rm -rf "$APP/sw100_revival" # no leftovers of an older version
+    install -d "$APP/sw100_revival/page" "$APP/installer" || exit 1
+    install -m 644 "$SOURCE"/sw100_revival/*.py "$APP/sw100_revival/" &&
+      install -m 644 "$SOURCE"/sw100_revival/page/* "$APP/sw100_revival/page/" &&
+      install -m 644 "$SOURCE"/installer/$N.* "$APP/installer/" &&
+      install -m 755 "$SOURCE/installer/$N" "$APP/installer/" &&
+      install -m 644 "$SOURCE/README.md" "$SOURCE/LICENSE" "$APP/" || die "cannot copy the program"
+  fi
+  install -d "$(dirname "$UNIT")" "$(dirname "$CMD")" &&
+    install -m 644 "$T" "$CONF" &&
+    install -m 644 "$APP/installer/$N.service" "$UNIT" &&
+    ln -sfn "/opt/$N/installer/$N" "$CMD" || die "cannot write the service files"
+  echo "  $APP, $CONF, $UNIT, $CMD"
+  systemctl daemon-reload && systemctl enable -q $N || die "systemd refused the service"
+  apply
+  echo
+  echo "Next: turn the amplifier down, then play something."
+  if [ "$(get MODE "$CONF")" = lyrion ]; then echo "In Lyrion, choose the player \"$(get NAME "$CONF")\"."; fi
+  echo "The adapter needs about 20 seconds to get ready. After that, Play and its own buttons work at once."
+}
+
+apply() { # restart, and wait until it is ready
+  local since i out mode
+  since=$(date '+%F %T') mode=$(get MODE "$CONF")
+  systemctl restart $N
+  for i in $(seq "${SW100_WAIT:-90}"); do # after a crash it first releases the adapter, which can take over a minute
+    [ "$i" = 15 ] && echo "Still starting. If the adapter has to be released first, this takes up to a minute and a half..."
+    out=$(journalctl -u $N --since "$since" -o cat --no-pager 2>/dev/null)
+    if grep -qE '^connected to Lyrion|: ready for DLNA apps' <<<"$out" && { [ "$(get WEB "$CONF")" = no ] || grep -q '^web page: ' <<<"$out"; }; then
+      if [ "$mode" = lyrion ]; then echo "Running and connected to Lyrion."; else echo "Running. DLNA apps show it as \"$(get NAME "$CONF")\"."; fi
+      grep '^web page: ' <<<"$out" | tail -1 | sed 's/^web/Web/'
+      return
+    fi
+    sleep 1
+  done
+  echo "It was started, but it is not ready. Its last messages:"
+  journalctl -u $N -n 15 -o cat --no-pager
+  exit 1
+}
+
+edit() {
+  need_root config
+  installed
+  draft
+  while :; do
+    "${EDITOR:-nano}" "$T" || die "the editor failed; nothing was changed"
+    (valid_file "$T") && break
+    A=n
+    [ -t 0 ] && read -rp "Edit again? [Y/n] " A
+    [[ $A =~ ^[Nn] ]] && die "nothing was changed"
+  done
+  valid_file "$T"
+  if cmp -s "$T" "$CONF"; then echo "No change."; else install -m 644 "$T" "$CONF" && apply; fi
+}
+
+remove() {
+  need_root remove
+  systemctl disable --now $N 2>/dev/null
+  rm -f "$UNIT" "$CONF" "$CMD"
+  rm -rf "$R/opt/$N" "$R/var/lib/private/$N" "$R/var/lib/$N"
+  systemctl daemon-reload
+  echo "Removed. In Lyrion, the old player stays in the list until you delete it there."
+}
+
+command=${1:-help}
+[ $# = 0 ] || shift
+case $command in
+  help | -h | --help) usage ;;
+  find) cd "$SOURCE" && exec python3 -B -m sw100_revival find ;;
+  check) settings "$@"; if check; then echo "Ready to install."; else echo "Not ready yet."; exit 1; fi ;;
+  install | update) install_it "$@" ;;
+  set) need_root set; installed; [ $# -gt 0 ] || die "which setting? Example: $N set MAX_VOLUME=50"
+    settings "$@"; install -m 644 "$T" "$CONF" && apply ;;
+  config) edit ;;
+  status) installed; systemctl --no-pager -n 10 status $N; echo; echo "Settings ($CONF):"; grep -v '^#' "$CONF" | grep . | sed 's/^/  /' ;;
+  logs) exec journalctl -u $N -n 50 -f ;;
+  start | stop | restart) need_root "$command"; installed; systemctl "$command" $N && echo "Done: $command." ;;
+  free) need_root free; installed
+    [ "$(systemctl is-active $N)" != active ] || die "the program is running and looks after the adapter itself. To free it, stop the program: sudo $N stop"
+    cd "$SOURCE" && exec python3 -B -m sw100_revival free --adapter "$(get ADAPTER_IP "$CONF")" ;;
+  remove) remove ;;
+  *) echo "Unknown command: $command" >&2; echo >&2; usage >&2; exit 2 ;;
+esac

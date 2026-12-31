@@ -1,0 +1,260 @@
+/* The idea: the player is the adapter's light. Dark when silent, green when it
+   plays, amber when something is wrong. Everything else stays quiet.
+   One column with the controls at the thumb on phones, two columns on wide screens.
+   Made for browsers from about 2021 on. What older ones don't know is decoration, or has
+   a simple value first. No fallback may change how it looks in a current browser. */
+
+/* Registered, so that the browser can animate them like any other number or length */
+@property --ripple { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --wait { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+:root {
+  color-scheme: light dark;
+  --green: #3bea62;
+  --amber: #ffb224;
+  --black: #0b0f0a;
+  --page: #f4f5f0;
+  --ink: #12150f;
+  --soft: #585d53; /* less important text */
+  --line: #d5d8ce;
+  --unlit: #e1e4da;
+  --light: var(--unlit); /* the colour of the player, set by data-light below */
+  --on-light: var(--ink);
+  --edge: max(min(1.25rem, 5vw), env(safe-area-inset-left), env(safe-area-inset-right));
+  --lamp: var(--unlit); /* behind the current station */
+  --on-lamp: var(--ink);
+  --dock: 11rem; /* room for the fixed controls on phones */
+  --spring: cubic-bezier(.3, 1.4, .5, 1);
+  font: 1rem/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: var(--ink);
+  /* The light is behind the whole page, because Safari colours its bars like this background.
+     page.js gives the same colour to the browsers that want to be told (theme-color). */
+  background: var(--light);
+  transition: background-color .5s;
+  accent-color: var(--ink);
+}
+@media (prefers-color-scheme: dark) { :root { --page: #0e100d; --ink: #eef1ea; --soft: #a2a89c; --line: #2b2f28; --unlit: #222721; } }
+@supports (transition-timing-function: linear(0, 1)) { :root { --spring: linear(0, .5 12%, .94 26%, 1.09 38%, 1.06 52%, .99 72%, 1); } }
+:root[data-light="on"] { --light: var(--green); --on-light: var(--black); --lamp: var(--green); --on-lamp: var(--black); }
+:root[data-light="wrong"] { --light: var(--amber); --on-light: var(--black); }
+
+/* ---------- basics ---------- */
+[hidden] { display: none !important; }
+*, ::before, ::after { box-sizing: border-box; }
+body, h1, h2, p, ul, dl, dd { margin: 0; padding: 0; }
+body { overflow-wrap: break-word; overflow-wrap: anywhere; }
+h2, button { overflow-wrap: break-word; }
+h1, #more h2 { font-size: 1rem; }
+#more h2 { font-size: 1.5rem; letter-spacing: -.03em; line-height: 1.2; }
+button, input { font: inherit; color: inherit; min-height: 2.75rem; }
+button { border: 0; border-radius: 99rem; background: none; padding: 0 1.1rem; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+button:disabled { opacity: .3; cursor: default; }
+:focus-visible { outline: 3px solid var(--focus, var(--ink)); outline-offset: 3px; }
+
+/* ---------- the light ---------- */
+#player {
+  display: flex;
+  flex-direction: column;
+  padding: max(1.1rem, env(safe-area-inset-top)) var(--edge) 1.25rem;
+  color: var(--on-light);
+  background: var(--light);
+  transition: background-color .5s, color .5s, --wait 1s linear;
+}
+
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1.5rem; }
+/* The mark in front has a shape for each state, not only a colour */
+#connection { display: flex; gap: .5em; }
+#connection::before { content: ""; flex: none; margin-block-start: .42em; width: .6em; height: .6em; border: 2px solid; border-radius: 50%; }
+#connection[data-state="ready"]::before { background: currentColor; }
+#connection:is([data-state="lost"], [data-state="in use"])::before { width: .85em; height: .75em; margin-block-start: .35em; border: 0; border-radius: 0; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+
+/* Instead of artwork: a speaker grille with sound waves running through it.
+   Soft dots times soft rings, then so much contrast that every grey becomes black
+   or white: where a ring is darker, the dot gets bigger. The white at the top and bottom
+   makes the dots fade out. The last "multiply" drops all white.
+   Where the rings start (--from) depends on the title, so songs look different. */
+#grille {
+  flex: 1;
+  min-height: clamp(6rem, 20vh, 15rem);
+  margin: 0 calc(-1 * var(--edge)) .5rem;
+  position: relative;
+}
+#grille::before {
+  --ripple: 0px;
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#fff, #fff0 30% 75%, #fff),
+    radial-gradient(closest-side, #555, #fff) 0 50% / .875rem .875rem,
+    repeating-radial-gradient(circle at var(--from, 55%) 110%, #8a8a8a calc(var(--ripple) - 9rem), #fff calc(var(--ripple) - 4.5rem), #8a8a8a var(--ripple));
+  background-blend-mode: normal, multiply;
+  filter: contrast(20);
+  mix-blend-mode: multiply;
+  opacity: .22;
+  transition: opacity .5s;
+  animation: ripple 5s linear infinite paused;
+}
+@keyframes ripple { to { --ripple: 9rem; } }
+#player:is([data-playing="playing"], [data-playing="starting"]) #grille::before { animation-play-state: running; }
+#player[data-playing="playing"] #grille::before { opacity: 1; }
+
+/* The adapter needs about 20 seconds to get ready: the holes light up one after the other */
+#grille::after { content: ""; position: absolute; top: 0; bottom: 0; width: calc(var(--wait) * 100%); background: radial-gradient(circle, var(--green) 32%, #0000 36%) 0 50% / .875rem .875rem; -webkit-mask: var(--fade); mask: var(--fade); --fade: linear-gradient(#0000 25%, #000 45% 60%, #0000 80%); }
+
+/* The title is the picture, so it always fills about the same area: page.js derives
+   --fit from the square root of its length. The longest word must fit on one line.
+   --unit is 1% of the width of the player; without container units about 1% of the window. */
+#song { container-type: inline-size; }
+#title { --unit: .9vw; }
+@media (min-width: 60em) { #title { --unit: .45vw; } }
+@supports (width: 1cqi) { #title { --unit: 1cqi; } }
+#title {
+  font-size: clamp(1.6rem, min(100 * var(--unit) * var(--fit, .2), 165 * var(--unit) / var(--word, 7), var(--tall, 18vh)), 9rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+  display: -webkit-box; /* very long titles and bare links end with dots */
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  padding-block-end: .06em; /* room for the g and the y, but not for line 6 */
+}
+#title span { transition: opacity .4s, translate .6s var(--spring); }
+@starting-style { #title span { opacity: 0; translate: 0 .3em; } }
+#subtitle { font-size: 1.125rem; font-weight: 500; min-height: 1.45em; }
+
+/* ---------- controls ---------- */
+#dock { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.buttons, .volume, #seekbar { display: flex; align-items: center; gap: min(.75rem, 3vw); }
+.buttons { justify-content: center; gap: min(1.25rem, 4vw); }
+.buttons button { position: relative; width: 3.5rem; height: 3.5rem; padding: 0; overflow: hidden; text-indent: 10rem; white-space: nowrap; transition: scale .4s var(--spring), border-radius .4s, background-color .4s; }
+button:active { scale: .92; }
+
+/* The icons are cut out of a square; the words stay in the page for screen readers */
+.buttons button::before { content: ""; position: absolute; inset: 0; margin: auto; width: 1.3rem; height: 1.2rem; background: currentColor; clip-path: polygon(0 0, 80% 50%, 80% 0, 100% 0, 100% 100%, 80% 100%, 80% 50%, 0 100%); }
+#previous::before { transform: rotate(180deg); }
+/* Same number of points in both shapes, so play melts into pause.
+   Silent: the button is the green thing. Playing: the light has moved to the player. */
+#dock #toggle { width: 4.5rem; height: 4.5rem; color: var(--black); background: var(--green); }
+#dock #toggle::before { width: 1.6rem; height: 1.7rem; transform: translateX(.15rem); transition: clip-path .3s, transform .3s; clip-path: polygon(0 0, 50% 25%, 50% 50%, 50% 50%, 50% 25%, 100% 50%, 100% 50%, 50% 75%, 50% 50%, 50% 50%, 50% 75%, 0 100%); }
+#player:is([data-playing="playing"], [data-playing="starting"]) #toggle { border-radius: 1.6rem; }
+#player:is([data-playing="playing"], [data-playing="starting"]) #toggle::before { transform: none; clip-path: polygon(0 0, 34% 0, 34% 50%, 66% 50%, 66% 0, 100% 0, 100% 100%, 66% 100%, 66% 50%, 34% 50%, 34% 100%, 0 100%); }
+#player[data-playing="playing"] #toggle { color: var(--dock-page); background: var(--dock-ink); }
+
+#mute { flex: none; width: 2.75rem; padding: .6rem; margin-inline-start: -.6rem; }
+#mute svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#mute .speaker { fill: currentColor; stroke-linejoin: round; }
+#mute[aria-pressed="true"] .waves, #mute[aria-pressed="false"] .cross { display: none; }
+#mute[aria-pressed="true"] + input { --fill: color-mix(in srgb, currentColor 45%, var(--dock-page)); }
+#percent { min-width: 2.9em; text-align: end; }
+#percent, #time { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Sliders. Chrome and Safari can't colour the part before the thumb. The thumb does it:
+   its border image reaches far to the left, and the track cuts off what sticks out. */
+input[type="range"] {
+  --thick: .75rem;
+  --fill: currentColor;
+  --track: color-mix(in srgb, currentColor 18%, transparent);
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border-radius: 99rem;
+  background: none;
+  cursor: pointer;
+}
+#volume { --thick: 1.75rem; }
+input[type="range"]:disabled { opacity: .35; cursor: default; }
+::-webkit-slider-runnable-track { height: var(--thick); border-radius: 99rem; background: var(--track); overflow: hidden; }
+::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: var(--thick); height: var(--thick); border-radius: 50%; background: var(--fill); border-image: linear-gradient(to left, transparent calc(var(--thick) / 2), var(--fill) 0) fill 0 / 0 / 0 0 0 200rem; }
+::-moz-range-track { height: var(--thick); border-radius: 99rem; background: var(--track); }
+::-moz-range-progress { height: var(--thick); border-radius: 99rem 0 0 99rem; background: var(--fill); }
+::-moz-range-thumb { width: var(--thick); height: var(--thick); border: 0; border-radius: 50%; background: var(--fill); }
+@supports not (color: color-mix(in srgb, red, red)) {
+  input[type="range"] { --track: #8886; }
+  #mute[aria-pressed="true"] + input { --fill: #888; }
+}
+#message { padding: .6rem .9rem; border-radius: .75rem; font-weight: 700; color: var(--black); background: var(--amber); }
+#message::before { content: "! "; }
+
+/* ---------- stations, link, adapter ---------- */
+main { display: flex; flex-direction: column; min-height: 100vh; }
+#more { flex: 1; display: grid; align-content: start; gap: 2.75rem; padding: 1.75rem var(--edge) 3rem; background: var(--page); }
+.heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+#edit, #link button { background: var(--unlit); }
+#edit[aria-pressed="true"] { color: var(--page); background: var(--ink); }
+#list { list-style: none; position: relative; isolation: isolate; margin-top: .5rem; margin-bottom: .5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); column-gap: 1.5rem; counter-reset: preset; }
+#list li { counter-increment: preset; border-block-end: 1px solid var(--line); display: flex; align-items: center; }
+#list .play { flex: 1; min-width: 0; min-height: 3.5rem; padding: .5rem .75rem; border-radius: .75rem; display: flex; align-items: center; gap: .9rem; text-align: start; line-height: 1.25; }
+#list .play::before { content: counter(preset); content: counter(preset) / ""; min-width: 1.4em; color: var(--soft); font-variant-numeric: tabular-nums; }
+@media (hover: hover) { #list .play:not([aria-current="true"]):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); } }
+#list [aria-current="true"] { color: var(--on-lamp); background: var(--lamp); }
+#list [aria-current="true"]::before { color: inherit; }
+/* Three little bars: the station that is on, also for people who don't see the green */
+#list [aria-current="true"]::after { content: ""; flex: none; margin-inline-start: auto; width: 1rem; height: 1rem; background: currentColor; clip-path: polygon(0 40%, 22% 40%, 22% 100%, 39% 100%, 39% 0, 61% 0, 61% 100%, 78% 100%, 78% 60%, 100% 60%, 100% 100%, 0 100%); }
+/* One light for the whole list, tied to the current station: it glides to the next one */
+@supports (anchor-name: --on) {
+  #list [aria-current="true"] { anchor-name: --on; background: none; }
+  #list::before { content: ""; position: absolute; z-index: -1; position-anchor: --on; inset: anchor(top) anchor(right) anchor(bottom) anchor(left); border-radius: .75rem; background: var(--lamp); transition: inset .45s cubic-bezier(.3, 1.2, .4, 1), background-color .5s; }
+}
+
+/* Edit mode: the name can be typed over */
+#list.editing li { flex-wrap: wrap; gap: .25rem; padding-top: .4rem; padding-bottom: .4rem; }
+#list li input { flex: 1 1 8rem; min-width: 0; }
+#list.editing button { flex: none; width: 2.75rem; padding: 0; font-size: 1.25rem; background: var(--unlit); }
+
+#more input { width: 100%; padding: 0 .75rem; border: 1px solid var(--soft); border-radius: .75rem; background: transparent; }
+#link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: end; margin-block-start: .75rem; }
+#link label { color: var(--soft); }
+#link input { color: var(--ink); }
+::placeholder { color: var(--soft); opacity: 1; }
+/* The name is only asked for once there is an address (without :has() always) */
+#saving { grid-row: 2; grid-column: 1 / -1; }
+#link:has(#url:placeholder-shown) #saving { display: none; }
+
+summary { cursor: pointer; min-height: 2.75rem; }
+summary h2 { display: inline; }
+dl { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: .35rem 1.5rem; margin-top: .75rem; margin-bottom: 1rem; }
+dt, #empty, details p { color: var(--soft); }
+
+/* ---------- phones and tablets: controls fixed at the thumb ---------- */
+#player { --dock-page: var(--light); --dock-ink: var(--on-light); --focus: var(--on-light); }
+@media (max-width: 59.99em) and (min-height: 32em) {
+  html { scroll-padding-block-end: var(--dock); } /* scrolls what has the keyboard focus out from behind them */
+  #more { padding-block-end: calc(var(--dock) + 3rem); }
+  #player { --dock-page: var(--page); --dock-ink: var(--ink); }
+  #dock { --focus: var(--ink); position: fixed; z-index: 1; inset: auto 0 0; padding: .9rem var(--edge) max(.9rem, env(safe-area-inset-bottom)); color: var(--ink); background: var(--page); border-block-start: 1px solid var(--line); }
+}
+/* Volume beside the buttons, wherever that leaves enough room for the slider */
+@media (min-width: 40em) and (max-width: 59.99em), (min-width: 75em) { #dock { grid-template-columns: auto minmax(0, 1fr); gap: 1rem 2.5rem; } #message { grid-column: 1 / -1; } }
+
+/* ---------- wide screens: the light fills one side, the rest scrolls past it ---------- */
+@media (min-width: 60em), (min-width: 48em) and (max-height: 31.99em) {
+  :root { --edge: clamp(1.5rem, 3vw, 3.5rem); }
+  main { display: grid; grid-template-columns: 11fr 9fr; }
+  #player { align-self: start; min-height: 100vh; min-height: 100dvh; padding-top: var(--edge); padding-bottom: var(--edge); }
+  #seekbar { margin-block-start: 1rem; }
+  #dock { margin-block-start: 1.75rem; }
+  #more { padding-top: var(--edge); padding-bottom: var(--edge); }
+  /* Lyrion has no station list here: the light takes the full width */
+  [data-mode="lyrion"] main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  [data-mode="lyrion"] #player { min-height: 80vh; }
+  [data-mode="lyrion"] #more { grid-template-columns: 1fr 1fr; gap: var(--edge); }
+}
+@media (min-width: 60em) and (min-height: 44em) { #player { position: sticky; top: 0; } [data-mode="lyrion"] #player { position: static; } } /* only where all of it fits */
+
+/* A phone on its side: everything a bit tighter, so that the controls stay in view */
+@media (max-height: 31.99em) {
+  #player { --tall: 14vh; padding-top: 1rem; padding-bottom: 1rem; }
+  #grille { min-height: 2.5rem; }
+  #seekbar, #dock { margin-block-start: 0; }
+  #dock { column-gap: 1rem; }
+  .buttons { gap: .25rem; }
+}
+
+/* ---------- respect the system ---------- */
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+@media (forced-colors: active) { .buttons button::before, #list ::after, #connection::before { background: ButtonText !important; forced-color-adjust: none; } #list [aria-current="true"] { outline: 2px solid; outline-offset: -4px; } }

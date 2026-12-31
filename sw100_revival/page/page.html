@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="">
+<title>SW100M</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="page.css">
+<script src="page.js" defer></script>
+</head>
+<body>
+<main>
+  <section id="player" aria-label="Now playing">
+    <header>
+      <h1 id="name">SW100M</h1>
+      <p id="connection" role="status"></p>
+    </header>
+    <div id="grille" aria-hidden="true"></div>
+    <div id="song">
+      <h2 id="title">Nothing playing</h2>
+      <p id="subtitle"></p>
+    </div>
+    <div id="seekbar" hidden>
+      <input id="position" type="range" min="0" step="1" aria-label="Position">
+      <span id="time"></span>
+    </div>
+    <div id="dock">
+      <p id="message" role="alert" hidden></p>
+      <div class="buttons">
+        <button id="previous" type="button">Previous</button>
+        <button id="toggle" type="button">Play</button>
+        <button id="next" type="button">Next</button>
+      </div>
+      <div class="volume">
+        <button id="mute" type="button" aria-label="Mute" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M3 9h4l5-5v16l-5-5H3z"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18 5.5a9 9 0 0 1 0 13"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg>
+        </button>
+        <input id="volume" type="range" min="0" max="100" aria-label="Volume">
+        <output id="percent" for="volume"></output>
+      </div>
+    </div>
+  </section>
+  <div id="more">
+    <section id="stations" hidden>
+      <div class="heading"><h2>Stations</h2><button id="edit" type="button" aria-pressed="false">Edit</button></div>
+      <ul id="list"></ul>
+      <p id="empty" hidden>No stations yet. Play a link below and save it here.</p>
+    </section>
+    <section>
+      <h2>Play a link</h2>
+      <form id="link">
+        <label>Address <input id="url" type="url" required maxlength="2000" placeholder="https://" autocomplete="off"></label>
+        <label id="saving" hidden>Name, to save it as a station (optional) <input id="station" maxlength="100" autocomplete="off"></label>
+        <button type="submit">Play</button>
+      </form>
+    </section>
+    <details>
+      <summary><h2>Adapter</h2></summary>
+      <dl id="info"></dl>
+      <p>To use Spotify Connect again, stop this program. It holds the adapter as long as it runs.</p>
+    </details>
+  </div>
+</main>
+</body>
+</html>
