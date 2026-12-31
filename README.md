@@ -40,34 +40,42 @@ Got one of the two speakers? Give it a try, and open an issue to say how it went
 - UDP port 123 and TCP port 10003, both free. Time servers such as `chronyd` or `ntpd` take port 123, so if the machine runs one, use a different machine. [Why port 123?](#how-does-it-work)
 
 ## Install
-Start in the folder with this README, and look for your adapter:
+Download it, and look for your adapter:
 
 ```
+git clone https://github.com/totalizator/sw100-revival.git
+cd sw100-revival
 bash installer/sw100-revival find
 ```
 
-Now decide where the music comes from. Replace `YOUR_ADAPTER_IP` with the address you just found:
+Now decide where the music comes from. It's one or the other, but you can switch later. Replace `YOUR_ADAPTER_IP` with the address you just found.
+
+**Without Lyrion:** play radio from the web page, or your own music from a DLNA app such as BubbleUPnP.
 
 ```
-# From the web page and from DLNA apps such as BubbleUPnP
 sudo bash installer/sw100-revival install MODE=standalone ADAPTER_IP=YOUR_ADAPTER_IP WEB=yes
+```
 
-# From Lyrion Music Server on this machine (on another one: add LYRION_HOST=YOUR_LYRION_IP)
+**With Lyrion Music Server:** the adapter shows up there as a player.
+
+```
 sudo bash installer/sw100-revival install MODE=lyrion ADAPTER_IP=YOUR_ADAPTER_IP
 ```
+
+Is Lyrion on another machine? Add `LYRION_HOST=YOUR_LYRION_IP`. Would you like the web page as a simple remote control for Lyrion? Add `WEB=yes`.
 
 The installer checks everything first. If something is missing, it tells you and changes nothing.
 
 It's worth giving the adapter a fixed address in your router. Otherwise it may come back with a new one after a power cut, and the program won't find it.
 
-To update later, get the new version and run `sudo bash installer/sw100-revival install`. Your settings stay.
+To update later, run `git pull` in this folder, then `sudo bash installer/sw100-revival install`. Your settings stay.
 
 ## Use
 1. **Turn the amplifier down** before the first try.
 2. Give it about 20 seconds after the program starts. The adapter has to [set its clock](#how-does-it-work) first.
 3. Play something: on the web page (the installer shows you its address), from a DLNA app, or in Lyrion, where the adapter shows up as "SW100M".
 
-Know a good station? Paste its link into the web page, press Play, then Save. Under "Edit" you can rename, sort and delete your stations, or export and import them as an M3U playlist.
+Know a good station? Without Lyrion, paste its link into the web page, press Play, then Save. Under "Edit" you can rename, sort and delete your stations, or export and import them as an M3U playlist.
 
 The buttons on the adapter work too: play/pause, previous, next and volume. Without Lyrion, previous and next switch between your stations.
 
@@ -80,6 +88,7 @@ The web page works in browsers from about 2021 on. It has no password, so anyone
 | To | Run |
 |---|---|
 | Change one setting | `sudo sw100-revival set MAX_VOLUME=50` |
+| Switch to Lyrion, or back with `MODE=standalone` | `sudo sw100-revival set MODE=lyrion` |
 | See and change all settings, with explanations | `sudo sw100-revival config` |
 | See what it's doing | `sw100-revival status`, or `sudo sw100-revival logs` |
 | See all the other commands | `sw100-revival help` |

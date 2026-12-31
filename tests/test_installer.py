@@ -97,6 +97,12 @@ class Installer(unittest.TestCase):
         self.assertIn("connected to Lyrion", self.run_it("install", *LYRION))
         self.assertEqual((self.conf()["LYRION_HOST"], self.conf()["WEB"]), ("192.0.2.20", "no"))
 
+    def test_switching_to_lyrion_and_back(self):
+        self.run_it("install", *ALONE, "WEB=yes")
+        for mode, word in (("lyrion", "connected to Lyrion"), ("standalone", "DLNA apps")):
+            self.assertIn(word, self.run_it("set", "MODE=" + mode, tool=self.installed))
+            self.assertEqual((self.conf()["MODE"], self.conf()["ADAPTER_IP"], self.conf()["WEB"]), (mode, "192.0.2.10", "yes"))
+
     def test_nothing_is_changed_when_something_is_missing(self):
         for name, text, word in (
             ("players", "4242\n", "another player"),
